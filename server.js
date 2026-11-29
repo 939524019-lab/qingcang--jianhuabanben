@@ -1486,7 +1486,8 @@ function handleListPage(req, res, url) {
   if (tokens.length) {
     rows = rows.filter((row) => {
       const hay = spec.search(row);
-      return tokens.every((token) => hay.includes(token));
+      // 关键词之间是「或」：宽表/包裹/收款这些列表一次粘多个单号也能一起出来
+      return tokens.some((token) => hay.includes(token));
     });
   }
   rows = rows.filter((row) => spec.match(row, params));

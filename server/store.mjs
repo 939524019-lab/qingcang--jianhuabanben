@@ -349,11 +349,17 @@ export function querySalesPage(db, params = {}) {
   const args = [];
   const q = String(params.q || '').trim();
   if (q) {
-    const tokens = q.split(/[\s,，;；、|]+/).filter(Boolean).slice(0, 6);
-    for (const token of tokens) {
-      where.push('(lower(no) LIKE ? OR lower(customer_name) LIKE ? OR lower(contact) LIKE ? OR lower(phone) LIKE ? OR lower(address) LIKE ? OR lower(tracking_no) LIKE ? OR lower(lines_text) LIKE ?)');
-      const like = `%${token.toLowerCase()}%`;
-      args.push(like, like, like, like, like, like, like);
+    // 关键词之间是「或」：一次粘多个单号/客户名，命中任意一个就出来
+    // （与前端 filters.js 的 matchKeyword、导出用的 filterSalesForExport 保持一致）
+    const tokens = q.split(/[\s,，;；、|]+/).filter(Boolean).slice(0, 30);
+    if (tokens.length) {
+      const groups = [];
+      for (const token of tokens) {
+        groups.push('(lower(no) LIKE ? OR lower(customer_name) LIKE ? OR lower(contact) LIKE ? OR lower(phone) LIKE ? OR lower(address) LIKE ? OR lower(tracking_no) LIKE ? OR lower(lines_text) LIKE ?)');
+        const like = `%${token.toLowerCase()}%`;
+        args.push(like, like, like, like, like, like, like);
+      }
+      where.push(`(${groups.join(' OR ')})`);
     }
   }
   if (params.status && params.status !== 'all') {
@@ -461,11 +467,16 @@ export function queryPurchasesPage(db, params = {}) {
   const args = [];
   const q = String(params.q || '').trim();
   if (q) {
-    const tokens = q.split(/[\s,，;；、|]+/).filter(Boolean).slice(0, 6);
-    for (const token of tokens) {
-      where.push('(lower(no) LIKE ? OR lower(supplier_name) LIKE ? OR lower(sales_no) LIKE ? OR lower(customer_name) LIKE ? OR lower(tracking_no) LIKE ? OR lower(lines_text) LIKE ?)');
-      const like = `%${token.toLowerCase()}%`;
-      args.push(like, like, like, like, like, like);
+    // 同 querySalesPage：关键词之间是「或」
+    const tokens = q.split(/[\s,，;；、|]+/).filter(Boolean).slice(0, 30);
+    if (tokens.length) {
+      const groups = [];
+      for (const token of tokens) {
+        groups.push('(lower(no) LIKE ? OR lower(supplier_name) LIKE ? OR lower(sales_no) LIKE ? OR lower(customer_name) LIKE ? OR lower(tracking_no) LIKE ? OR lower(lines_text) LIKE ?)');
+        const like = `%${token.toLowerCase()}%`;
+        args.push(like, like, like, like, like, like);
+      }
+      where.push(`(${groups.join(' OR ')})`);
     }
   }
   if (params.status && params.status !== 'all') { where.push('status = ?'); args.push(params.status); }
