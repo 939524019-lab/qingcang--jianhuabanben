@@ -1,0 +1,404 @@
+/* ===========================================================================
+   主题 v3 · 订单页（第一次落地，2026-11-30）
+   ---------------------------------------------------------------------------
+   只用在这个页面上：所有规则都挂在 .sp-page 下，index.html 最后一个加载。
+   不动 styles.css / styles-v3.css 的任何存量规则 —— 冲突只在这里覆盖一层，
+   旧文件保持原样，出问题把本文件那一行 link 删掉就回到旧界面。
+
+   配色：灰白底 + 细线 + 一个绿主色（#14614f），状态色只做小面积。
+   尺寸：行高 34px、表头 34px 吸顶、首两列冻结、末列操作冻结、数字右对齐。
+   =========================================================================== */
+
+/* ---------- 变量 ---------- */
+.sp-page {
+  --sp-brand: #14614f;
+  --sp-brand-2: #0e4e3f;
+  --sp-brand-soft: #eaf4ef;
+  --sp-brand-line: #cbe3d8;
+  --sp-ink: #16211d;
+  --sp-ink-2: #3f4c46;
+  --sp-muted: #78857d;
+  --sp-dim: #9aa69e;
+  --sp-line: #e4e9e4;
+  --sp-line-2: #eef1ee;
+  --sp-surface: #ffffff;
+  --sp-surface-2: #fafbfa;
+  --sp-hover: #f7fbf9;
+  --sp-danger: #b4391b;
+  --sp-warn-ink: #9a5b06;
+  --sp-warn-bg: #fdf6e9;
+  --sp-warn-line: #f1dcbb;
+  --sp-info-ink: #1b6aa8;
+  --sp-info-bg: #edf4fb;
+  --sp-info-line: #d0e2f2;
+  --sp-ok-ink: #15795a;
+  --sp-ok-bg: #eaf5ef;
+  --sp-ok-line: #c9e6d8;
+  --sp-gray-ink: #6c786f;
+  --sp-gray-bg: #f2f4f2;
+  --sp-gray-line: #e2e6e2;
+  --sp-r: 6px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--sp-ink-2);
+}
+
+/* 外壳跟随：订单页在时，顶栏那行大标题让给页内页头，避免标题重复
+   （不支持 :has() 的浏览器会同时显示两处标题，但不影响功能） */
+body:has(.sp-page) .page-heading { display: none; }
+body:has(.sp-page) .topbar { height: 52px; }
+
+/* ---------- 页头 ---------- */
+.sp-page .sp-head { display: flex; align-items: flex-end; gap: 14px; }
+.sp-page .sp-head-text h2 {
+  margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; color: var(--sp-ink);
+}
+.sp-page .sp-head-text p { margin: 3px 0 0; font-size: 11.5px; color: var(--sp-muted); }
+.sp-page .sp-head-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+/* ---------- 按钮（本页统一高度 31px、圆角 6） ---------- */
+.sp-page .btn {
+  height: 31px; min-height: 31px; padding: 0 11px; border-radius: var(--sp-r);
+  border: 1px solid var(--sp-line); background: var(--sp-surface); color: var(--sp-ink-2);
+  font-size: 12.5px; box-shadow: none; gap: 6px;
+}
+.sp-page .btn:hover { border-color: var(--sp-brand-line); background: #fbfdfc; color: var(--sp-ink); box-shadow: none; }
+.sp-page .btn.ghost { border-color: transparent; background: transparent; color: var(--sp-muted); }
+.sp-page .btn.ghost:hover { background: var(--sp-surface-2); border-color: var(--sp-line); color: var(--sp-ink); }
+.sp-page .btn.primary { background: var(--sp-brand); border-color: var(--sp-brand); color: #fff; }
+.sp-page .btn.primary:hover { background: var(--sp-brand-2); }
+.sp-page .btn svg { width: 14px; height: 14px; }
+.sp-page .btn.sm { height: 28px; min-height: 28px; padding: 0 9px; font-size: 12px; }
+
+/* 「⋯ 更多」下拉：用原生 details，不引入新脚本 */
+.sp-page .sp-more { position: relative; }
+.sp-page .sp-more > summary { list-style: none; cursor: pointer; user-select: none; }
+.sp-page .sp-more > summary::-webkit-details-marker { display: none; }
+.sp-page .sp-more[open] > summary { background: var(--sp-brand-soft); border-color: var(--sp-brand-line); color: var(--sp-brand); }
+.sp-page .sp-more-panel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 150px;
+  padding: 5px; background: var(--sp-surface); border: 1px solid var(--sp-line);
+  border-radius: 8px; box-shadow: 0 10px 26px rgba(20, 50, 40, .12);
+}
+.sp-page .sp-more-item {
+  display: block; width: 100%; text-align: left; padding: 7px 9px; border: 0;
+  background: transparent; border-radius: 5px; font-size: 12.5px; color: var(--sp-ink-2);
+}
+.sp-page .sp-more-item:hover { background: var(--sp-brand-soft); color: var(--sp-brand); }
+
+/* ---------- 金额条（替代 4 张统计卡） ---------- */
+.sp-page .sp-money {
+  display: flex; align-items: stretch; height: 46px;
+  background: var(--sp-surface); border: 1px solid var(--sp-line); border-radius: var(--sp-r);
+}
+.sp-page .sp-money-cell { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-right: 1px solid var(--sp-line-2); }
+.sp-page .sp-money-k { font-size: 11.5px; color: var(--sp-muted); white-space: nowrap; }
+.sp-page .sp-money-v {
+  font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em; color: var(--sp-ink); white-space: nowrap;
+}
+.sp-page .sp-money-v.is-due { color: var(--sp-danger); }
+.sp-page .sp-money-v.is-zero { color: var(--sp-dim); font-weight: 600; }
+.sp-page .sp-money-v em { font-style: normal; font-size: 11.5px; font-weight: 500; color: var(--sp-muted); }
+.sp-page .sp-money-note {
+  margin-left: auto; display: flex; align-items: center; padding: 0 14px;
+  font-size: 11.5px; color: var(--sp-muted); white-space: nowrap;
+}
+
+/* ---------- 工作条：状态页签 + 右侧小工具 ---------- */
+.sp-page .sp-workbar { display: flex; align-items: center; gap: 10px; }
+.sp-page .sp-tabs {
+  display: flex; align-items: center; gap: 2px; padding: 3px;
+  background: var(--sp-surface); border: 1px solid var(--sp-line); border-radius: var(--sp-r);
+}
+.sp-page .status-tab {
+  height: 27px; padding: 0 11px; border: 0; border-radius: 4px; background: transparent;
+  color: var(--sp-ink-2); font-size: 12.5px; box-shadow: none; font-weight: 400;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.sp-page .status-tab span {
+  display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 5px;
+  border-radius: 3px; background: var(--sp-gray-bg); color: var(--sp-muted);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.sp-page .status-tab:hover { background: var(--sp-surface-2); color: var(--sp-ink); border-color: transparent; }
+.sp-page .status-tab.active {
+  background: var(--sp-brand-soft); color: var(--sp-brand); font-weight: 600;
+  border-color: transparent; box-shadow: none;
+}
+.sp-page .status-tab.active span { background: #fff; color: var(--sp-brand); }
+.sp-page .status-tab.is-audit span[data-count]:not([data-count="0"]) { background: var(--sp-warn-bg); color: var(--sp-warn-ink); }
+.sp-page .sp-workbar-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.sp-page .sp-tool {
+  height: 27px; padding: 0 9px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--sp-muted); font-size: 12px;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.sp-page .sp-tool:hover { background: var(--sp-surface); border-color: var(--sp-line); color: var(--sp-ink); }
+.sp-page .sp-tool svg { width: 13px; height: 13px; }
+.sp-page .row-height-handle { font-size: 11.5px; color: var(--sp-muted); }
+
+/* ---------- 筛选条：单行、字段内联标签 ---------- */
+.sp-page .sp-filter { display: block; }
+.sp-page .filter-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 7px 10px; background: var(--sp-surface);
+  border: 1px solid var(--sp-line); border-radius: var(--sp-r);
+}
+/* styles-v3 里为「只保留搜索框」加过 display:none !important，这里只在订单页放回来 */
+.sp-page .filter-bar .field:not(.search-field) {
+  display: flex !important; flex-direction: row !important; align-items: center !important; gap: 6px;
+}
+.sp-page .filter-bar .field label {
+  font-size: 11.5px; color: var(--sp-muted); font-weight: 500; white-space: nowrap; margin: 0;
+}
+.sp-page .filter-bar .field input,
+.sp-page .filter-bar .field select {
+  height: 29px; min-height: 29px; padding: 0 8px; border: 1px solid var(--sp-line);
+  border-radius: var(--sp-r); background: var(--sp-surface); color: var(--sp-ink-2); font-size: 12.5px;
+}
+.sp-page .filter-bar .field input:focus,
+.sp-page .filter-bar .field select:focus { border-color: var(--sp-brand-line); outline: none; box-shadow: 0 0 0 3px rgba(35, 145, 103, .1); }
+.sp-page .filter-bar .field input[type="date"] { width: 112px; }
+.sp-page .filter-bar .field input[type="number"] { width: 76px !important; }
+.sp-page .filter-bar .search-box {
+  flex: 1 1 220px; max-width: 250px; min-width: 180px; height: 29px; padding: 0 9px;
+  border: 1px solid var(--sp-line); border-radius: var(--sp-r); background: var(--sp-surface);
+}
+.sp-page .filter-bar .search-box svg { width: 14px; height: 14px; color: var(--sp-muted); }
+.sp-page .filter-bar .search-box input {
+  width: 100% !important; height: 27px; border: 0; background: transparent;
+  font-size: 12.5px; color: var(--sp-ink);
+}
+.sp-page .filter-bar .search-box input:focus { outline: none; }
+.sp-page .filter-bar > .btn { margin-left: 0; }
+.sp-page .filter-chips { flex-basis: 100%; display: flex !important; align-items: center; gap: 6px; }
+.sp-page .filter-chips:empty { display: none !important; }
+.sp-page .filter-chip {
+  height: 24px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--sp-brand-line);
+  background: var(--sp-brand-soft); color: var(--sp-brand); font-size: 11.5px;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+
+/* ---------- 表格卡片 ---------- */
+.sp-page .sp-card {
+  display: flex; flex-direction: column; background: var(--sp-surface);
+  border: 1px solid var(--sp-line); border-radius: var(--sp-r); overflow: hidden;
+}
+.sp-page .sp-card-top {
+  display: flex; align-items: center; gap: 14px; padding: 8px 12px;
+  border-bottom: 1px solid var(--sp-line-2); font-size: 12px; color: var(--sp-muted);
+}
+.sp-page .sp-card-meta { white-space: nowrap; }
+.sp-page .sp-card-meta.sp-dim { color: var(--sp-dim); }
+.sp-page .sp-card-meta.sp-sum { color: var(--sp-ink-2); }
+.sp-page .sp-foot {
+  display: flex; align-items: center; justify-content: flex-end;
+  padding: 6px 12px; border-top: 1px solid var(--sp-line); background: var(--sp-surface-2);
+}
+
+/* 表格滚动容器：给表头吸顶 / 冻结列提供滚动上下文 */
+.sp-page #sale-list-body .table-wrap {
+  max-height: calc(100vh - 448px); min-height: 260px; overflow: auto; border-radius: 0;
+}
+@media (max-height: 820px) {
+  .sp-page #sale-list-body .table-wrap { max-height: calc(100vh - 360px); min-height: 200px; }
+}
+
+.sp-page #sale-table.metric-table { border-collapse: separate; border-spacing: 0; }
+.sp-page #sale-table.metric-table th,
+.sp-page #sale-table.metric-table td {
+  height: var(--sale-row-h, 34px);
+  padding: 0 8px !important;
+  border-bottom: 1px solid var(--sp-line-2);
+  font-size: 12.5px;
+  background: var(--sp-surface);
+  vertical-align: middle;
+}
+.sp-page #sale-table.metric-table thead th {
+  position: sticky; top: 0; z-index: 7;
+  height: 34px; background: var(--sp-surface-2); color: var(--sp-muted);
+  font-size: 11.5px; font-weight: 600; letter-spacing: .01em;
+  border-bottom: 1px solid var(--sp-line); white-space: nowrap;
+}
+.sp-page #sale-table.metric-table thead th.num { text-align: right; }
+.sp-page #sale-table.metric-table thead th.sortable { cursor: pointer; }
+.sp-page #sale-table.metric-table thead th.sortable:hover { color: var(--sp-brand); }
+.sp-page #sale-table.metric-table tbody tr:last-child td { border-bottom: 0; }
+.sp-page #sale-table.metric-table tbody tr:hover > td { background: var(--sp-hover); }
+.sp-page #sale-table.metric-table tbody tr.sale-row[data-status="cancelled"] > td { color: var(--sp-dim); }
+
+/* 勾选列 */
+.sp-page #sale-table.metric-table th.col-check,
+.sp-page #sale-table.metric-table td.col-check {
+  width: 34px; padding: 0 !important; text-align: center;
+}
+.sp-page #sale-table .sale-select,
+.sp-page #sale-table #sale-check-all {
+  width: 14px; height: 14px; min-height: 14px; max-height: 14px; margin: 0;
+  accent-color: var(--sp-brand); vertical-align: -2px;
+}
+
+/* 冻结：勾选 + 单号（前两列） */
+.sp-page #sale-table.metric-table th.sp-fix-1,
+.sp-page #sale-table.metric-table td.sp-fix-1 {
+  position: sticky; left: 0; z-index: 5; background: var(--sp-surface);
+}
+.sp-page #sale-table.metric-table th.sp-fix-2,
+.sp-page #sale-table.metric-table td.sp-fix-2 {
+  position: sticky; left: var(--sale-sticky-2, 34px); z-index: 5; background: var(--sp-surface);
+}
+.sp-page #sale-table.metric-table thead th.sp-fix-1,
+.sp-page #sale-table.metric-table thead th.sp-fix-2 { z-index: 9; background: var(--sp-surface-2); }
+.sp-page #sale-table.metric-table tbody tr:hover > td.sp-fix-1,
+.sp-page #sale-table.metric-table tbody tr:hover > td.sp-fix-2 { background: var(--sp-hover); }
+.sp-page #sale-table.metric-table td.sp-fix-2::after {
+  content: ""; position: absolute; right: -1px; top: 0; bottom: 0; width: 1px;
+  background: var(--sp-line);
+}
+/* 第三列（日期）不再横向冻结：表头保持吸顶，只取消 left 偏移；数据行回到普通流 */
+.sp-page #sale-table.metric-table thead th:nth-child(3) { left: auto !important; box-shadow: none; }
+.sp-page #sale-table.metric-table tbody td:nth-child(3) { position: static !important; box-shadow: none !important; }
+
+/* 末列：行尾操作，右侧冻结 */
+.sp-page #sale-table.metric-table th.col-ops,
+.sp-page #sale-table.metric-table td.col-ops {
+  position: sticky; right: 0; z-index: 5; background: var(--sp-surface);
+  text-align: right; padding-right: 8px !important;
+}
+.sp-page #sale-table.metric-table thead th.col-ops { z-index: 9; background: var(--sp-surface-2); }
+.sp-page #sale-table.metric-table tbody tr:hover > td.col-ops { background: var(--sp-hover); }
+.sp-page #sale-table.metric-table td.col-ops::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--sp-line);
+}
+
+/* 单元格内容 */
+.sp-page #sale-table .sp-no-cell { display: flex; align-items: center; gap: 2px; white-space: nowrap; overflow: hidden; }
+.sp-page #sale-table .sp-expand {
+  flex: none; width: 14px; height: 16px; padding: 0; border: 0; background: transparent;
+  color: var(--sp-dim); font-size: 10px; line-height: 1; border-radius: 3px; cursor: pointer;
+  opacity: 0; transition: opacity .12s ease;
+}
+.sp-page #sale-table tbody tr:hover .sp-expand { opacity: 1; }
+/* 已展开的行常显箭头 */
+.sp-page #sale-table tbody tr:has(+ tr.sale-children) .sp-expand { opacity: 1; color: var(--sp-brand); }
+.sp-page #sale-table .sp-expand:hover { color: var(--sp-brand); background: var(--sp-brand-soft); }
+.sp-page #sale-table .sp-no {
+  font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums;
+  color: var(--sp-brand); padding: 0; background: none; border: 0; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.sp-page #sale-table .sp-no:hover { text-decoration: underline; }
+.sp-page #sale-table .sp-date { color: var(--sp-muted); font-variant-numeric: tabular-nums; }
+.sp-page #sale-table .sp-cust { color: var(--sp-ink-2); }
+.sp-page #sale-table .sp-contact { color: var(--sp-muted); }
+.sp-page #sale-table .sp-items { color: var(--sp-ink-2); }
+.sp-page #sale-table .sp-qty { color: var(--sp-ink-2); }
+.sp-page #sale-table .sp-amount { color: var(--sp-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sp-page #sale-table .sp-freight { color: var(--sp-muted); font-variant-numeric: tabular-nums; }
+.sp-page #sale-table .sp-unpaid { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sp-page #sale-table .sp-unpaid-none { color: var(--sp-danger); }
+.sp-page #sale-table .sp-unpaid-part { color: var(--sp-warn-ink); }
+.sp-page #sale-table .sp-paid { color: var(--sp-dim); }
+.sp-page #sale-table .sp-dash { color: var(--sp-dim); }
+.sp-page #sale-table .sp-return-amount { color: var(--sp-danger); font-weight: 600; }
+.sp-page #sale-table .sp-by { color: var(--sp-muted); }
+.sp-page #sale-table .sp-status { white-space: nowrap; }
+.sp-page #sale-table .sp-sub { margin-left: 6px; font-size: 11px; color: var(--sp-muted); }
+.sp-page #sale-table .sp-flag {
+  margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10.5px;
+  color: var(--sp-warn-ink); background: var(--sp-warn-bg); border: 1px solid var(--sp-warn-line);
+}
+
+/* 物流：快递名 + 可复制的单号 */
+.sp-page #sale-table .sp-logi { white-space: nowrap; }
+.sp-page #sale-table .sp-courier { color: var(--sp-muted); margin-right: 5px; }
+.sp-page #sale-table .sp-track {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--sp-ink-2); font-variant-numeric: tabular-nums; font-size: 12px;
+}
+.sp-page #sale-table .sp-track:hover { color: var(--sp-brand); text-decoration: underline; }
+
+/* 状态徽标 */
+.sp-page #sale-table .badge,
+.sp-page .sp-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 20px; padding: 0 7px; border-radius: 4px; font-size: 11.5px; font-weight: 500;
+  line-height: 1; border: 1px solid transparent;
+}
+.sp-page #sale-table .badge.dot::before {
+  content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .85;
+  margin: 0; flex: none;
+}
+.sp-page #sale-table .badge.green { color: var(--sp-ok-ink); background: var(--sp-ok-bg); border-color: var(--sp-ok-line); }
+.sp-page #sale-table .badge.blue { color: var(--sp-info-ink); background: var(--sp-info-bg); border-color: var(--sp-info-line); }
+.sp-page #sale-table .badge.amber { color: var(--sp-warn-ink); background: var(--sp-warn-bg); border-color: var(--sp-warn-line); }
+.sp-page #sale-table .badge.red { color: var(--sp-danger); background: #fdf0ed; border-color: #f2cfc4; }
+.sp-page #sale-table .badge.gray { color: var(--sp-gray-ink); background: var(--sp-gray-bg); border-color: var(--sp-gray-line); }
+
+/* 行尾操作：悬停才出现 */
+.sp-page #sale-table .sp-ops {
+  display: flex; align-items: center; justify-content: flex-end; gap: 2px;
+  opacity: 0; transition: opacity .12s ease;
+}
+.sp-page #sale-table tbody tr:hover .sp-ops,
+.sp-page #sale-table tbody tr:focus-within .sp-ops { opacity: 1; }
+.sp-page #sale-table .sp-op {
+  width: 24px; height: 24px; padding: 0; border-radius: 4px; border: 1px solid transparent;
+  background: transparent; color: var(--sp-muted); display: grid; place-items: center; cursor: pointer;
+}
+.sp-page #sale-table .sp-op:hover { background: var(--sp-brand-soft); border-color: var(--sp-brand-line); color: var(--sp-brand); }
+.sp-page #sale-table .sp-op svg { width: 14px; height: 14px; }
+
+/* 列宽拖拽热区在冻结层之上 */
+.sp-page #sale-table th .col-resizer { z-index: 7; }
+
+/* ---------- 分页 ---------- */
+.sp-page .sp-pager:empty { display: none; }
+.sp-page .pager { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.sp-page .pager .pager-info { font-size: 12px; color: var(--sp-muted); white-space: nowrap; }
+.sp-page .pager .pager-controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.sp-page .pager .btn.sm {
+  height: 26px; min-height: 26px; padding: 0 8px; font-size: 12px;
+  border: 1px solid var(--sp-line); background: var(--sp-surface); color: var(--sp-ink-2);
+}
+.sp-page .pager .btn.sm.primary { background: var(--sp-brand-soft); border-color: var(--sp-brand-line); color: var(--sp-brand); font-weight: 600; }
+.sp-page .pager .btn.sm:disabled { color: var(--sp-dim); background: var(--sp-surface-2); }
+.sp-page .pager .pager-size {
+  width: auto; min-width: 92px; height: 26px; padding: 0 4px;
+  border: 1px solid var(--sp-line); border-radius: 4px;
+  background: var(--sp-surface); color: var(--sp-ink-2); font-size: 12px;
+}
+
+/* ---------- 批量栏：勾选后贴在表格底部，不遮行 ---------- */
+.sp-page .batch-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding: 8px 12px; border-top: 1px solid var(--sp-line);
+  background: #123f33; color: #eaf4ef;
+}
+.sp-page .batch-bar[hidden] { display: none !important; }
+/* 批量栏出现时把表格让出高度，避免整页被顶出屏幕 */
+.sp-page .sp-card:has(.batch-bar:not([hidden])) #sale-list-body .table-wrap {
+  max-height: calc(100vh - 500px);
+}
+.sp-page .batch-bar .batch-info { font-size: 12.5px; margin-right: 6px; }
+.sp-page .batch-bar .batch-info b, .sp-page .batch-bar .batch-info strong { color: #fff; }
+.sp-page .batch-bar .btn.sm {
+  height: 26px; min-height: 26px; border: 1px solid rgba(255, 255, 255, .22);
+  background: rgba(255, 255, 255, .07); color: #eaf4ef; font-size: 12px;
+}
+.sp-page .batch-bar .btn.sm:hover { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .34); color: #fff; }
+.sp-page .batch-bar .btn.sm.ghost { border-color: transparent; background: transparent; color: #b8d4c8; }
+.sp-page .batch-bar .btn.sm.ghost:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.sp-page .batch-bar .btn.sm.danger { border-color: rgba(255, 150, 120, .4); color: #ffc9b8; }
+.sp-page .batch-bar .btn.sm svg { width: 13px; height: 13px; }
+
+/* ---------- 窄屏退化：一行放不下时允许横向滚动，不压行高 ---------- */
+@media (max-width: 1180px) {
+  .sp-page .sp-money { overflow-x: auto; }
+  .sp-page .sp-money-note { display: none; }
+  .sp-page .filter-bar .field label { display: none; }
+}
