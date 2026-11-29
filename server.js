@@ -2276,6 +2276,7 @@ function handleSalesPage(req, res, url) {
       customerName: s.customerName,
       contact: s.contact,
       phone: s.phone,
+      address: s.address || '',
       status: s.status,
       statusLabel: SALE_STATUS[s.status]?.label || s.status,
       totalAmount: s.totalAmount,
@@ -2329,7 +2330,7 @@ function handleSalesPageSql(req, res, url) {
     const supplierLogistics = saleSupplierLogistics(s);
     return {
       id: s.id, no: s.no, date: s.date, customerName: s.customerName,
-      contact: s.contact, phone: s.phone, status: s.status,
+      contact: s.contact, phone: s.phone, address: s.address || '', status: s.status,
       statusLabel: SALE_STATUS[s.status]?.label || s.status,
       totalAmount: s.totalAmount, netAmount: s.netAmount, returnedAmount: s.returnedAmount, received: s.received, unpaid: pay.unpaid, payKey: pay.key,
       customerOrderNo: s.customerOrderNo || '',

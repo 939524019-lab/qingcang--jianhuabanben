@@ -298,6 +298,13 @@ body:has(.sp-page) .topbar { display: none; }
 .sp-page #sale-table .sp-at { color: var(--sp-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .sp-page #sale-table .sp-cust { color: var(--sp-ink-2); }
 .sp-page #sale-table .sp-contact { color: var(--sp-muted); }
+.sp-page #sale-table .sp-phone-cell { white-space: nowrap; }
+.sp-page #sale-table .sp-phone {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--sp-ink-2); font-variant-numeric: tabular-nums; font-size: 12px;
+}
+.sp-page #sale-table .sp-phone:hover { color: var(--sp-brand); text-decoration: underline; }
+.sp-page #sale-table .sp-address { color: var(--sp-ink-2); font-size: 12px; }
 .sp-page #sale-table .sp-items { color: var(--sp-ink-2); }
 .sp-page #sale-table .sp-qty { color: var(--sp-ink-2); }
 .sp-page #sale-table .sp-amount { color: var(--sp-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
