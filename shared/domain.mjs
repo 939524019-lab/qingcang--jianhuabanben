@@ -3519,6 +3519,33 @@ export function updateSaleFreight(state, id, input, actor) {
   );
 }
 
+/**
+ * 销售单取消时，应该联动取消哪些采购单？
+ * 只取消「待下单」的：还没真向供应商下单，取消不会造成损失；
+ * 「供应商已发 / 已到货」的留着，让用户走采购退货，避免把已发生的成本抹掉。
+ * 纯函数，方便单测。
+ */
+export function linkedPurchaseCancelPlan(state, saleId) {
+  const sale = (state.sales || []).find((x) => x.id === saleId);
+  if (!sale) return [];
+  return (state.purchases || [])
+    .filter((p) => p.salesId === saleId && p.status === 'pending')
+    .map((p) => ({ id: p.id, no: p.no, supplierName: p.supplierName || '' }));
+}
+
+/** 按上面算出的计划，把采购单标记为取消（供 changeSaleStatus 调用） */
+function cancelPurchasesOfSale(state, saleId, reason) {
+  const plan = linkedPurchaseCancelPlan(state, saleId);
+  for (const item of plan) {
+    const po = (state.purchases || []).find((p) => p.id === item.id);
+    if (!po) continue;
+    po.status = 'cancelled';
+    po.cancelledAt = nowISO();
+    po.cancelReason = text(reason || '销售单取消，采购单联动取消', 200);
+    po.updatedAt = nowISO();
+  }
+  return plan;
+}
 export function changeSaleStatus(state, id, status, actor, extra = {}, options = {}) {
   // v2.93：普通流转只深拷贝目标单；取消/退货会动本客户收款核销，深拷贝目标单+本客户收款单
   const currentSale = state.sales?.find((s) => s.id === id);
@@ -3551,6 +3578,8 @@ export function changeSaleStatus(state, id, status, actor, extra = {}, options =
     sale.cancelReason = text(extra.reason, 200);
     // 已收款不悬空：解除核销，款项留在收款单里成为客户预收余额
     movedToAdvance = detachSaleAllocations(next, sale.id);
+    // 联动：还没向供应商下单的采购单一起取消，避免留下僵尸单
+    cancelPurchasesOfSale(next, sale.id, sale.cancelReason);
   }
   if (status === 'returned') {
     if (['cancelled', 'returned'].includes(sale.status)) return fail('已取消或已退货的订单不能再退货');
