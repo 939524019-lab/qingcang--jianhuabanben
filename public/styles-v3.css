@@ -1,4 +1,4 @@
-/* 轻仓礼盒 · v3 工作台主题
+﻿/* 轻仓礼盒 · v3 工作台主题
    在 styles.css 之后加载，只做视觉与交互增强，不改布局结构。 */
 
 :root {
@@ -438,3 +438,6 @@ input:focus, select:focus, textarea:focus {
 .notification-main { min-width:0; }
 .notification-title { font-weight:700; margin-bottom:4px; }
 @media (max-width: 640px) { .notification-row { flex-direction:column; } }
+/* 只保留搜索框，隐藏所有下拉/日期/金额筛选条件 */
+.filter-bar .field:not(.search-field) { display: none !important; }
+.filter-chips { display: none !important; }
