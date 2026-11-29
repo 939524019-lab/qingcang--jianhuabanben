@@ -393,6 +393,7 @@ async function loadServerPage(page = 1) {
       rows.map(saleRowHTML).join('') + returns.map(returnSaleRowHTML).join(''),
       Boolean(rows.length || returns.length),
     );
+    clearCellRange();
     applyColumnOrder();
     ensureColumnResizers();
     applyTableMetrics();
@@ -532,6 +533,159 @@ function openColumnSettings() {
     footer: `<button class="btn ghost" data-action="reset-sale-metrics" type="button">恢复默认宽高</button><button class="btn" data-action="close-modal" type="button">取消</button><button class="btn primary" data-action="save-sale-columns" type="button">保存顺序</button>`,
   });
 }
+
+/* ============================================================
+   表格框选：按住鼠标从一格拖到另一格，可以选中矩形区域，Ctrl+C 复制
+   （制表符分隔，粘到 Excel / 飞书表格里还是一个方块）
+   ============================================================ */
+let cellDrag = null; // { r, c }
+let cellRange = null; // { r1, c1, r2, c2 } 以 DOM 位置为准，跟随列顺序
+
+function saleCellRows() {
+  const tbody = document.querySelector('#sale-table tbody');
+  if (!tbody) return [];
+  return [...tbody.children].filter((tr) => !tr.hidden && (tr.classList.contains('sale-row') || tr.classList.contains('return-row')));
+}
+
+function saleCellAt(target) {
+  const td = target?.closest?.('#sale-table tbody td');
+  if (!td) return null;
+  const tr = td.parentElement;
+  if (!tr) return null;
+  const rows = saleCellRows();
+  const r = rows.indexOf(tr);
+  const c = [...tr.children].indexOf(td);
+  if (r < 0 || c < 0) return null;
+  return { r, c };
+}
+
+function cellRangeBox() {
+  if (!cellRange) return null;
+  return {
+    r1: Math.min(cellRange.r1, cellRange.r2),
+    r2: Math.max(cellRange.r1, cellRange.r2),
+    c1: Math.min(cellRange.c1, cellRange.c2),
+    c2: Math.max(cellRange.c1, cellRange.c2),
+  };
+}
+
+function clearCellRange() {
+  cellDrag = null;
+  cellRange = null;
+  document.body.classList.remove('sp-cell-dragging');
+  document.querySelectorAll('#sale-table tbody td.sp-cell-sel').forEach((td) => td.classList.remove('sp-cell-sel'));
+  const hint = document.querySelector('#sale-cell-hint');
+  if (hint) {
+    hint.hidden = true;
+    hint.textContent = '';
+  }
+}
+
+function paintCellRange() {
+  document.querySelectorAll('#sale-table tbody td.sp-cell-sel').forEach((td) => td.classList.remove('sp-cell-sel'));
+  const hint = document.querySelector('#sale-cell-hint');
+  const box = cellRangeBox();
+  if (!box) {
+    if (hint) { hint.hidden = true; hint.textContent = ''; }
+    return;
+  }
+  const rows = saleCellRows();
+  for (let r = box.r1; r <= box.r2; r += 1) {
+    const tr = rows[r];
+    if (!tr) continue;
+    for (let c = box.c1; c <= box.c2; c += 1) tr.children[c]?.classList.add('sp-cell-sel');
+  }
+  if (hint) {
+    const rowCount = box.r2 - box.r1 + 1;
+    const colCount = box.c2 - box.c1 + 1;
+    hint.hidden = false;
+    hint.textContent = `已框选 ${rowCount} 行 × ${colCount} 列 · Ctrl+C 复制 · Esc 取消`;
+  }
+}
+
+/** 单个单元格的纯文本：▸ 展开箭头、行尾图标按钮不是内容，复制时去掉 */
+function saleCellText(td) {
+  if (!td) return '';
+  const clone = td.cloneNode(true);
+  clone.querySelectorAll('.sp-expand, .sp-ops, .col-resizer').forEach((node) => node.remove());
+  return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+/** 选区转成制表符分隔的纯文本 */
+function cellRangeText() {
+  const box = cellRangeBox();
+  if (!box) return '';
+  const rows = saleCellRows();
+  const lines = [];
+  for (let r = box.r1; r <= box.r2; r += 1) {
+    const tr = rows[r];
+    if (!tr) continue;
+    const cells = [];
+    for (let c = box.c1; c <= box.c2; c += 1) cells.push(saleCellText(tr.children[c]));
+    lines.push(cells.join('\t'));
+  }
+  return lines.join('\r\n');
+}
+
+document.addEventListener('mousedown', (event) => {
+  if (event.button !== 0) return;
+  const inTable = event.target.closest?.('#sale-table tbody');
+  if (!inTable) {
+    if (cellRange) clearCellRange();
+    return;
+  }
+  // 单元格里的按钮 / 链接 / 勾选框照常点击，不当作框选起点
+  if (event.target.closest('button, a, input, select, label')) {
+    if (cellRange) clearCellRange();
+    return;
+  }
+  const hit = saleCellAt(event.target);
+  if (!hit) return;
+  cellDrag = { r: hit.r, c: hit.c };
+  cellRange = { r1: hit.r, c1: hit.c, r2: hit.r, c2: hit.c };
+  event.preventDefault(); // 不要真的去选文字，避免蓝色文字高亮和框选打架
+  document.querySelector('#sale-hover-card')?.remove();
+  document.body.classList.add('sp-cell-dragging');
+  paintCellRange();
+});
+
+document.addEventListener('mousemove', (event) => {
+  if (!cellDrag) return;
+  // 靠近表格上下边缘时自动滚动，方便选到屏幕外的行
+  const wrap = document.querySelector('#sale-list-body .table-wrap');
+  if (wrap) {
+    const box = wrap.getBoundingClientRect();
+    if (event.clientY > box.bottom - 32) wrap.scrollTop += 16;
+    else if (event.clientY < box.top + 32) wrap.scrollTop -= 16;
+  }
+  const hit = saleCellAt(event.target);
+  if (!hit) return;
+  cellRange = { r1: cellDrag.r, c1: cellDrag.c, r2: hit.r, c2: hit.c };
+  paintCellRange();
+});
+
+document.addEventListener('mouseup', () => {
+  if (!cellDrag) return;
+  cellDrag = null;
+  document.body.classList.remove('sp-cell-dragging');
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && cellRange) { clearCellRange(); return; }
+  if (!(event.ctrlKey || event.metaKey) || String(event.key).toLowerCase() !== 'c') return;
+  if (!cellRange) return;
+  // 输入框 / 弹窗里的复制要照常走浏览器默认行为
+  const active = document.activeElement;
+  if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+  if (document.querySelector('.modal-backdrop')) return;
+  event.preventDefault();
+  const box = cellRangeBox();
+  const rowCount = box.r2 - box.r1 + 1;
+  const colCount = box.c2 - box.c1 + 1;
+  copyText(cellRangeText()).then((ok) => {
+    toast(ok ? `已复制 ${rowCount} 行 × ${colCount} 列` : '复制失败，请手动选择', ok ? 'success' : 'warn');
+  });
+});
 
 /** 鼠标悬停 2 秒显示销售单速览卡片 */
 let hoverTimer = null;
@@ -833,6 +987,7 @@ function returnOrderToRow(r) {
 }
 
 export function renderSales() {
+  clearCellRange();
   selectedSaleIds.clear();
   saleListRows.clear();
   restoreSelection();
@@ -910,6 +1065,7 @@ export function renderSales() {
         <span class="sp-card-meta" id="sale-count">${countText}</span>
         <span class="sp-card-meta sp-dim" id="sale-query-meta">查询耗时 —</span>
         <span class="sp-card-meta sp-sum" id="sale-sum"></span>
+        <span class="sp-cell-hint" id="sale-cell-hint" hidden></span>
         <div class="sp-pager-top" id="sale-table-pager-top" hidden></div>
       </div>
       <div id="sale-list-body">${paging

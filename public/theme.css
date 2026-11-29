@@ -365,6 +365,19 @@ body:has(.sp-page) .topbar { height: 52px; }
 /* 列宽拖拽热区在冻结层之上 */
 .sp-page #sale-table th .col-resizer { z-index: 7; }
 
+/* ---------- 单元格框选（按住拖动选一片，Ctrl+C 复制） ---------- */
+.sp-page #sale-table tbody td.sp-cell-sel { background: #d9ece3 !important; box-shadow: inset 0 0 0 1px rgba(20, 97, 79, .10); }
+.sp-page #sale-table tbody tr:hover > td.sp-cell-sel { background: #cfe6da !important; }
+body.sp-cell-dragging { user-select: none; cursor: cell; }
+body.sp-cell-dragging #sale-hover-card { display: none !important; }
+body.sp-cell-dragging .sp-page #sale-table tbody td { cursor: cell; }
+.sp-page .sp-cell-hint {
+  font-size: 11.5px; line-height: 1; color: var(--sp-brand); background: var(--sp-brand-soft);
+  border: 1px solid var(--sp-brand-line); border-radius: 4px; padding: 3px 7px;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.sp-page .sp-cell-hint[hidden] { display: none !important; }
+
 /* ---------- 分页 ---------- */
 .sp-page .sp-pager:empty { display: none; }
 .sp-page .pager { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
