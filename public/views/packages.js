@@ -288,11 +288,14 @@ export function renderPackages() {
       </div>
       <div id="package-body"><div class="table-empty">正在加载包裹…</div></div>
     </section>
-    <section class="card">
-      <div class="card-head"><div><h3 class="card-title">地址组（只读）</h3><p class="card-sub">按收件人+电话+地址聚合，供查看和只读查单</p></div><span class="badge" id="address-group-count">${stats.groups} 组</span></div>
+    <details class="card sp-collapse">
+      <summary class="card-head" style="cursor:pointer;list-style:none">
+        <div><h3 class="card-title">按地址合并（同收件地址多单，可合并发货）</h3><p class="card-sub">按收件人+电话+地址聚合，点开查看</p></div>
+        <span class="badge" id="address-group-count">${stats.groups} 组</span>
+      </summary>
       ${filterBarHTML('address-group-table', groupFilterFields())}
       <div id="address-group-body"><div class="table-empty">正在加载地址组…</div></div>
-    </section>
+    </details>
   </div>`;
 }
 
