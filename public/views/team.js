@@ -45,7 +45,8 @@ export function renderTeam() {
   const me = store.user;
   const isAdmin = me?.role === 'admin';
   const audit = [...st.audit].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 60);
-  return `<div class="section-stack">
+  return `<div class="section-stack sp-page">
+    <div class="sp-head"><div class="sp-head-text"><h2>设置</h2><p>成员、审计、店铺信息与数据备份</p></div></div>
     <section class="card">
       <div class="card-head"><div><h3 class="card-title">我的账号</h3><p class="card-sub">当前登录：${esc(me?.name || '')} · ${roleLabel(me?.role)}</p></div><button class="btn" data-action="self-password" type="button">${icon('key')} 修改密码</button></div>
       <div class="card-body"><div class="team-grid">
@@ -57,7 +58,7 @@ export function renderTeam() {
 
     <section class="card">
       <div class="card-head"><div><h3 class="card-title">团队成员</h3><p class="card-sub">三个人共用同一套商品、客户和订单数据</p></div>${isAdmin ? `<button class="btn primary" data-action="new-user" type="button">${icon('plus')} 新增成员</button>` : ''}</div>
-      <div class="table-wrap"><table class="data-table">
+      <div class="table-wrap"><table class="data-table metric-table table-dense sp-table">
         <thead><tr><th>成员</th><th>用户名</th><th>角色</th><th>状态</th><th>最近登录</th>${isAdmin ? '<th class="row-actions">操作</th>' : ''}</tr></thead>
         <tbody>${st.users.map((u) => `<tr>
           <td><div class="cell-title">${esc(u.name)}</div><div class="cell-sub">${u.id === me?.id ? '当前账号' : ''}</div></td>
@@ -96,7 +97,7 @@ export function renderTeam() {
       <div class="card-head"><div><h3 class="card-title">季度管理</h3><p class="card-sub">端午 / 中秋 / 春节；封账是记账冻结标记——仍可改单，但每次改动都会留审计</p></div>
         <button class="btn primary" data-action="season-new" type="button">${icon('plus')} 开新季</button></div>
       <div class="card-body">
-        ${(st.settings.seasons || []).length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>季度</th><th>起止</th><th>状态</th><th class="row-actions">操作</th></tr></thead><tbody>
+        ${(st.settings.seasons || []).length ? `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table"><thead><tr><th>季度</th><th>起止</th><th>状态</th><th class="row-actions">操作</th></tr></thead><tbody>
           ${(st.settings.seasons || []).slice().sort((a, b) => String(b.startDate).localeCompare(String(a.startDate))).map((s) => `<tr>
             <td><strong>${esc(s.name)}</strong>${s.id === st.settings.activeSeasonId ? ' <span class="badge blue">当前</span>' : ''}</td>
             <td class="muted mono">${esc(s.startDate)} ~ ${esc(s.endDate)}</td>
@@ -315,7 +316,7 @@ async function openDataStats() {
     const box = document.querySelector('#stats-body');
     if (!box) return;
     box.innerHTML = `
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>指标</th><th>当前</th><th>建议</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="data-table metric-table table-dense sp-table"><thead><tr><th>指标</th><th>当前</th><th>建议</th></tr></thead><tbody>
         <tr><td>数据库文件</td><td><strong>${fmtBytes(data.dbBytes)}</strong><div class="cell-sub code-text">${esc(data.dbPath || '')}</div></td>
           <td><span class="badge ${dbTone}">${dbText}</span><div class="cell-sub">&lt; 10MB 流畅；10–25MB 变慢；&gt; 25MB 需归档</div></td></tr>
         <tr><td>自动备份</td><td><strong>${data.backups.count} 份 · ${fmtBytes(data.backups.bytes)}</strong></td>
@@ -351,7 +352,7 @@ async function openH5Log() {
     const box = document.querySelector('#h5-log-body');
     if (!box) return;
     box.innerHTML = rows.length
-      ? `<div class="table-wrap" style="max-height:56vh;overflow:auto"><table class="data-table"><thead><tr><th>时间</th><th>单号 / 类型</th><th>IP</th><th>来源</th><th>结果</th></tr></thead><tbody>
+      ? `<div class="table-wrap" style="max-height:56vh;overflow:auto"><table class="data-table metric-table table-dense sp-table"><thead><tr><th>时间</th><th>单号 / 类型</th><th>IP</th><th>来源</th><th>结果</th></tr></thead><tbody>
           ${rows.map((q) => `<tr>
             <td class="muted mono" style="white-space:nowrap">${esc(dateTime(q.at))}</td>
             <td class="code-text">${esc(q.no || '')}</td>
@@ -398,7 +399,7 @@ async function renderBackupList() {
     const list = data.backups || [];
     box.innerHTML = list.length
       ? `<div class="report-note">共 ${list.length} 份 · 数据目录 ${esc(data.dataDir || '')}</div>
-        <div class="table-wrap" style="max-height:50vh;overflow:auto"><table class="data-table"><thead><tr><th>时间</th><th>revision</th><th class="num">大小</th><th>文件</th><th class="row-actions">操作</th></tr></thead><tbody>
+        <div class="table-wrap" style="max-height:50vh;overflow:auto"><table class="data-table metric-table table-dense sp-table"><thead><tr><th>时间</th><th>revision</th><th class="num">大小</th><th>文件</th><th class="row-actions">操作</th></tr></thead><tbody>
         ${list.map((b) => `<tr>
           <td class="mono" style="white-space:nowrap">${esc(dateTime(b.mtime))}</td>
           <td>r${b.revision}</td>
