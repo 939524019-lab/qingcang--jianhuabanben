@@ -6271,3 +6271,34 @@ export function publicState(state, viewer = null) {
 
 
 
+
+/**
+ * 采购状态回退（纠错用，不是业务动作）：
+ *   已到货 → 供应商已发（点错了到货）
+ *   供应商已发 → 待下单（还没真通知供应商）
+ *   已取消 → 待下单（取消错了）
+ * 只允许往回归一步，且必须留下 reopenLog；已到货想退回货物请走采购退货，不要用回退。
+ */
+const PURCHASE_REOPEN_TO = { received: 'ordered', ordered: 'pending', cancelled: 'pending' };
+
+export function reopenPurchase(state, id, actor, reason = '') {
+  const next = clone(state);
+  const po = (next.purchases || []).find((p) => p.id === id);
+  if (!po) return fail('采购单不存在');
+  const target = PURCHASE_REOPEN_TO[po.status];
+  if (!target) return fail(`「${PURCHASE_STATUS[po.status]?.label || po.status}」不能回退`);
+  const from = po.status;
+  po.status = target;
+  po.updatedAt = nowISO();
+  if (from === 'received') po.receivedAt = '';
+  if (target === 'pending') po.receivedAt = '';
+  if (from === 'cancelled') { po.cancelledAt = ''; po.cancelReason = ''; }
+  po.reopenLog = [...(po.reopenLog || []), {
+    at: nowISO(),
+    by: actor?.name || actor?.id || '',
+    from,
+    to: target,
+    reason: text(reason, 200),
+  }];
+  return { ok: true, state: next, po: { id: po.id, no: po.no, from, to: target } };
+}

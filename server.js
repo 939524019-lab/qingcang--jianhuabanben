@@ -14,6 +14,7 @@ import {
   APP_VERSION,
   appendAudit,
   auditList,
+  reopenPurchase,
   changePurchaseStatus,
   batchChangePurchaseStatus,
   changeSaleStatus,
@@ -760,6 +761,7 @@ const BUSINESS_ACTIONS = {
   'purchase.price': (state, payload, actor) => changePurchasePrice(state, payload.id, payload.items || [], payload.reason || '', actor),
   'purchase.freight': (state, payload, actor) => updatePurchaseFreight(state, payload.id, payload.input || {}, actor),
   'purchase.status': (state, payload, actor) => changePurchaseStatus(state, payload.id, payload.status, actor, payload.extra || {}, payload.options || {}),
+  'purchase.reopen': (state, payload, actor) => reopenPurchase(state, payload.id, actor, payload.reason || ''),
   'purchase.batchStatus': (state, payload, actor) => batchChangePurchaseStatus(state, payload.ids || [], payload.status, actor, payload.extra || {}),
   'purchase.payment': (state, payload, actor) => addPurchasePayment(state, payload.id, {
     amount: payload.amount,
