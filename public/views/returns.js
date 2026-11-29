@@ -2,7 +2,7 @@ import { emptyState, esc, money, qty, registerActions, confirmDialog, toast, app
 import { store } from '../store.js';
 import { returnDeleteImpact } from '../shared/domain.mjs';
 import { openSaleDetail } from './sales.js';
-import { filterBarHTML, getFilterState, renderChips } from '../filters.js';
+import { filterBarHTML, getFilterState, renderChips, setFilter } from '../filters.js';
 import { downloadCSV } from '../csv.js';
 import { openSavedViews } from '../saved-views.js';
 import { docPageHTML, docKVHTML } from '../doc-page.js';
@@ -42,7 +42,6 @@ function returnFilterFields() {
     .sort((a, b) => a.code.localeCompare(b.code, 'zh-CN'))
     .map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` }));
   return [
-    { key: 'type', label: '退货类型', type: 'select', options: [{ value: 'full', label: '整单退货' }, { value: 'partial', label: '部分退货' }, { value: 'freight', label: '仅退运费' }] },
     { key: 'customer', label: '客户', type: 'select', options: customers },
     { key: 'dateFrom', label: '开始日期', type: 'date' },
     { key: 'dateTo', label: '结束日期', type: 'date' },
@@ -76,18 +75,22 @@ function returnPagerHTML(total, page, pages) {
 }
 
 function returnRowHTML(r) {
+  const ops = [
+    `<button class="sp-op" data-action="view-return-detail" data-id="${esc(r.id)}" type="button" title="查看退货单">${icon('file')}</button>`,
+    store.user?.role === 'admin' ? `<button class="sp-op" data-action="delete-return" data-id="${esc(r.id)}" type="button" title="删除退货单（冲回退货入账）">${icon('trash')}</button>` : '',
+  ].filter(Boolean).join('');
   return `<tr class="return-row" data-id="${esc(r.id)}" data-date="${esc(r.date)}" data-amount="${Math.abs(Number(r.amount) || 0)}" data-customer="${esc(r.customerId)}" data-type="${r.type}" data-search="${esc(`${r.no} ${r.originalSaleNo} ${r.customerName} ${(r.items || []).map((i) => i.name).join(' ')}`.toLowerCase())}">
-    <td class="col-check"><input type="checkbox" class="return-select" data-id="${esc(r.id)}" ${selectedReturns.has(r.id) ? 'checked' : ''} /></td>
-    <td class="code-text">${esc(r.no)}</td>
-    <td class="muted">${esc(r.date)}</td>
+    <td class="col-check sp-fix-1"><input type="checkbox" class="return-select" data-id="${esc(r.id)}" ${selectedReturns.has(r.id) ? 'checked' : ''} /></td>
+    <td class="sp-fix-2"><button class="link-btn code-text" data-action="view-return-detail" data-id="${esc(r.id)}" type="button">${esc(r.no)}</button></td>
+    <td class="sp-at mono">${esc(r.date)}</td>
     <td><button class="link-btn code-text" data-action="open-return-sale" data-sale-id="${esc(r.originalSaleId)}" type="button">${esc(r.originalSaleNo || '—')}</button></td>
-    <td>${esc(r.customerName || '—')}</td>
-    <td>${esc((r.items || []).map((i) => `${i.name}×${i.qty}`).join('、') || '—')}</td>
+    <td class="sp-cust">${esc(r.customerName || '—')}</td>
+    <td class="sp-address" title="${esc((r.items || []).map((i) => i.name).join('、'))}">${esc((r.items || []).map((i) => `${i.name}×${i.qty}`).join('、') || '—')}</td>
     <td class="num">${qty((r.items || []).reduce((sum, i) => sum + Number(i.qty || 0), 0))}</td>
-    <td class="num money delta-minus">${money(r.amount)}</td>
-    <td class="num money delta-plus">+${money(-r.amount)}</td>
-    <td class="muted">${esc(r.by || '—')}</td>
-    <td class="row-actions">${store.user?.role === 'admin' ? `<button class="icon-btn sm danger" data-action="delete-return" data-id="${esc(r.id)}" title="删除退货单（冲回退货入账）">${icon('trash', 14)}</button>` : ''}</td>
+    <td class="num sp-unpaid-none">${money(r.amount)}</td>
+    <td class="num delta-plus">+${money(-r.amount)}</td>
+    <td class="sp-by">${esc(r.by || '—')}</td>
+    <td class="col-ops sp-fix-end"><div class="sp-ops">${ops}</div></td>
   </tr>`;
 }
 
@@ -97,6 +100,16 @@ function updateReturnHeader() {
   if (countEl) countEl.textContent = `共 ${returnList.total} 张`;
   const badge = document.querySelector('#return-amount-badge');
   if (badge) badge.textContent = `退货金额 ${money(stats.amount)}`;
+  const setHtml = (selector, html) => { const el = document.querySelector(selector); if (el) el.innerHTML = html; };
+  setHtml('#return-stat-amount', money(stats.amount));
+  setHtml('#return-stat-count', `${Number(stats.count) || 0} <em>张</em>`);
+  setHtml('#return-stat-full', `${Number(stats.full) || 0} <em>张</em>`);
+  setHtml('#return-stat-partial', `${Number(stats.partial) || 0} <em>张</em>`);
+  const counts = { '': stats.count, full: stats.full || 0, partial: stats.partial || 0, freight: stats.freight || 0 };
+  document.querySelectorAll('#return-tabs .status-tab').forEach((el) => {
+    const span = el.querySelector('span');
+    if (span) span.textContent = String(counts[el.dataset.type || ''] || 0);
+  });
 }
 
 function applyReturnPage(data) {
@@ -111,10 +124,11 @@ function applyReturnPage(data) {
     host.innerHTML = emptyState('rotate', '还没有退货单', '在销售单上右键选择「整单退货」或「部分退货」，会自动生成负数退货单并计入客户余额。');
   } else {
     const rows = data.rows || [];
-    host.innerHTML = `<div class="table-wrap"><table class="data-table" id="return-table">
-      <thead><tr><th class="col-check"><input type="checkbox" id="return-select-all" /></th><th>退货单号</th><th>日期</th><th>原销售单</th><th>客户</th><th>商品</th><th class="num">数量</th><th class="num">金额</th><th class="num">余额影响</th><th>操作人</th><th class="row-actions">操作</th></tr></thead>
+    host.innerHTML = `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table" id="return-table">
+      <colgroup><col style="width:34px"><col style="width:132px"><col style="width:86px"><col style="width:132px"><col><col style="width:220px"><col style="width:70px"><col style="width:104px"><col style="width:104px"><col style="width:82px"><col style="width:88px"></colgroup>
+      <thead><tr><th class="col-check sp-fix-1"><input type="checkbox" id="return-select-all" /></th><th class="sp-fix-2">退货单号</th><th>日期</th><th>原销售单</th><th>客户</th><th>商品</th><th class="num">数量</th><th class="num">金额</th><th class="num">余额影响</th><th>操作人</th><th class="col-ops sp-fix-end"></th></tr></thead>
       <tbody>${rows.map(returnRowHTML).join('')}<tr id="return-empty" ${rows.length ? 'hidden' : ''}><td colspan="11" class="table-empty">没有符合筛选条件的退货单</td></tr></tbody>
-    </table></div><div id="return-table-pager">${returnPagerHTML(returnList.total, returnList.page, returnList.pages)}</div>`;
+    </table></div><div class="sp-foot"><div id="return-table-pager" class="sp-pager">${returnPagerHTML(returnList.total, returnList.page, returnList.pages)}</div></div>`;
   }
   updateReturnHeader();
   updateReturnBar();
@@ -142,13 +156,40 @@ async function loadReturnPage(page = 1) {
 
 export function renderReturns() {
   const stats = returnStatSnapshot();
-  return `<div class="section-stack">
-    <section class="card">
-      <div class="card-head">
-        <div><h3 class="card-title">退货单</h3><p class="card-sub">退货会生成一张负数销售单，关联原单；退货金额计入客户余额，不自动退款</p></div>
-        <div class="toolbar-right"><span class="card-sub" id="return-count">共 ${returnList.total} 张</span><span class="badge amber" id="return-amount-badge">退货金额 ${money(stats.amount)}</span><button class="btn ghost" data-action="return-saved-views" type="button">${icon('search')} 视图</button></div>
+  const current = getFilterState('return-table')?.type || '';
+  const tabs = [['', '全部', stats.count], ['full', '整单退货', stats.full || 0], ['partial', '部分退货', stats.partial || 0], ['freight', '仅退运费', stats.freight || 0]];
+  return `<div class="section-stack sp-page">
+    <div class="sp-head">
+      <div class="sp-head-text"><h2>退货</h2><p>负数销售单，关联原单并计入客户余额</p></div>
+      <div class="sp-head-actions">
+        <button class="btn" data-action="reload-return-page" type="button">${icon('refresh')} 刷新</button>
       </div>
-      ${filterBarHTML('return-table', returnFilterFields())}
+    </div>
+
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">退货金额</span><span class="sp-money-v ${stats.amount ? 'is-due' : 'is-zero'}" id="return-stat-amount">${money(stats.amount)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">退货单</span><span class="sp-money-v" id="return-stat-count">${stats.count} <em>张</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">整单退货</span><span class="sp-money-v" id="return-stat-full">${stats.full || 0} <em>张</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">部分退货</span><span class="sp-money-v" id="return-stat-partial">${stats.partial || 0} <em>张</em></span></div>
+      <div class="sp-money-note">退货金额计入客户余额，不自动退款</div>
+    </div>
+
+    <div class="sp-workbar">
+      <div class="sp-tabs" id="return-tabs">${tabs.map(([value, label, count]) => `<button class="status-tab ${current === value ? 'active' : ''}" data-action="return-type-tab" data-type="${value}" type="button">${label}<span>${count || 0}</span></button>`).join('')}</div>
+      <div class="sp-workbar-right">
+        <button class="sp-tool" data-action="return-saved-views" type="button" title="保存的筛选视图">${icon('search')} 视图</button>
+      </div>
+    </div>
+
+    <div class="sp-filter">${filterBarHTML('return-table', returnFilterFields(), { searchPlaceholder: '退货单号 / 原销售单 / 客户 / 商品' })}</div>
+
+    <section class="sp-card">
+      <div class="sp-card-top">
+        <span class="sp-card-meta" id="return-count">共 ${returnList.total} 张</span>
+        <span class="badge amber" id="return-amount-badge">退货金额 ${money(stats.amount)}</span>
+        <span class="sp-card-meta sp-dim">勾选后可在底部批量导出 / 退款 / 删除</span>
+      </div>
+      <div id="return-body"><div class="table-empty">正在加载退货单…</div></div>
       <div class="batch-bar" id="return-batch-bar" hidden>
         <span class="batch-info" id="return-batch-info"></span>
         <button class="btn sm" data-action="return-batch-export" type="button">${icon('download')} 导出选中</button>
@@ -156,7 +197,6 @@ export function renderReturns() {
         ${store.user?.role === 'admin' ? `<button class="btn sm danger" data-action="return-batch-delete" type="button">批量删除</button>` : ''}
         <button class="btn sm ghost" data-action="clear-return-selection" type="button">清空选择</button>
       </div>
-      <div id="return-body"><div class="table-empty">正在加载退货单…</div></div>
     </section>
   </div>`;
 }
@@ -286,6 +326,7 @@ export function renderReturnDetail(route) {
 
 registerActions({
   'return-saved-views': () => openSavedViews({ tableId: 'return-table', title: '退货查询视图' }),
+  'return-type-tab': (el) => { setFilter('return-table', 'type', el.dataset.type || ''); appHooks.refresh(); },
   'return-page': (el) => loadReturnPage(Number(el.dataset.page) || 1),
   'reload-return-page': () => loadReturnPage(returnList.page),
   'open-return-sale': (el) => {

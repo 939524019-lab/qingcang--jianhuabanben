@@ -1442,7 +1442,14 @@ const LIST_KINDS = {
     },
     stats: () => {
       const list = currentState.returnOrders || [];
-      return { count: list.length, amount: sumBy(list, (r) => -Number(r.amount || 0)) };
+      const typeRows = list.map((r) => returnListRow(r, ctx));
+      return {
+        count: list.length,
+        amount: sumBy(list, (r) => -Number(r.amount || 0)),
+        full: typeRows.filter((r) => r.type === 'full').length,
+        partial: typeRows.filter((r) => r.type === 'partial').length,
+        freight: typeRows.filter((r) => r.type === 'freight').length,
+      };
     },
   }),
   refunds: (ctx) => ({
