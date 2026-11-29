@@ -6,6 +6,7 @@ import {
 import { renderDashboard } from './views/dashboard.js';
 import { applySaleFilters, renderSales, renderSaleForm, renderSaleDetail } from './views/sales.js';
 import { renderReturnDetail } from './views/returns.js';
+import { renderPurchaseDetail } from './views/purchases.js';
 import { renderPurchases, renderPurchaseForm, applyPurchaseFilters } from './views/purchases.js';
 import { renderPurchaseReturns, setPurchaseReturnStatus } from './views/purchase-returns.js';
 import { renderNotifications } from './views/notifications.js';
@@ -202,6 +203,10 @@ function tabTitleOf(route) {
     return sale?.no || '销售单详情';
   }
   if (route.name === 'purchases' && route.sub === 'new') return '新建采购单';
+  if (route.name === 'purchases' && route.sub === 'view') {
+    const po = (store.state.purchases || []).find((p) => p.id === route.id);
+    return po?.no || '采购单详情';
+  }
   if (route.name === 'purchases' && route.sub === 'edit') {
     const po = store.state.purchases.find((p) => p.id === route.id);
     return `编辑 ${po?.no || '采购单'}`;
@@ -495,6 +500,7 @@ function renderView(route) {
     case 'packages': return renderPackages();
     case 'reconciliation': return renderReconciliation();
     case 'purchases':
+      if (route.sub === 'view') return renderPurchaseDetail(route);
       return route.sub === 'new' || route.sub === 'edit' ? renderPurchaseForm(route) : renderPurchases();
     case 'purchase-returns':
       if (route.params.get('status')) setPurchaseReturnStatus(route.params.get('status'));

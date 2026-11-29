@@ -978,10 +978,9 @@ function bindPurchaseDetailTabs() {
   show('overview');
 }
 
-export async function openPurchaseDetail(id) {
-  const po = await loadPurchaseDoc(id);
-  if (!po) { toast('采购单不存在或已被删除', 'warn'); return; }
-  const risk = await purchaseRiskOf(po);
+/** 采购单详情的全部内容（同步构建）：抽屉和整页共用同一份 */
+function purchaseDetailParts(po, risk = null) {
+  const id = po.id;
   const pay = purchasePaymentStatus(po.totalAmount, po.paid);
   const customer = purchaseCustomer(po);
   const balance = purchaseBalance(po);
@@ -990,9 +989,8 @@ export async function openPurchaseDetail(id) {
     if (status === 'cancelled') return `<button class="btn danger" data-action="purchase-status" data-id="${esc(id)}" data-status="cancelled" type="button">${icon('rotate')} 取消</button>`;
     return `<button class="btn ${status === 'received' ? 'primary' : ''}" data-action="purchase-status" data-id="${esc(id)}" data-status="${status}" type="button">${icon('arrowRight')} 转为${PURCHASE_STATUS[status].label}</button>`;
   }).join('');
-  openModal({
-    title: '采购单详情', subtitle: `${po.no} · ${po.date}`, size: 'xl', drawer: true,
-    onOpen: () => bindPurchaseDetailTabs(),
+  return {
+    subtitle: `${po.no} · ${po.date}`,
     body: `<div class="detail-topline">
       <div class="detail-pill"><span>采购状态</span>${statusBadge('purchase', po.status)}</div>
       <div class="detail-pill"><span>付款</span>${paymentBadge(po.totalAmount, po.paid, true)} <strong>${money(po.paid)}</strong> / ${money(po.totalAmount)}</div>
@@ -1089,8 +1087,36 @@ export async function openPurchaseDetail(id) {
       ${po.salesId ? `<button class="btn" data-action="print-supplier-ship" data-id="${esc(id)}" type="button">${icon('printer')} 供应商发货单</button>` : ''}
       ${store.user?.role !== 'readonly' ? `<button class="btn" data-action="push-purchase" data-id="${esc(id)}" type="button">${icon('upload')} 推送采购群</button>` : ''}
       ${nextButtons}`,
+  };
+}
+/** 打开采购单详情：走整页路由 */
+export async function openPurchaseDetail(id) {
+  const po = await loadPurchaseDoc(id);
+  if (!po) { toast('采购单不存在或已被删除', 'warn'); return; }
+  appHooks.navigate(`#/purchases/view/${po.id}`, true);
+}
+
+/** 采购单详情整页（单据页模板） */
+export function renderPurchaseDetail(route) {
+  const id = String(route.id || '');
+  const po = (store.state.purchases || []).find((p) => p.id === id);
+  if (!po) {
+    return `<div class="section-stack sp-page"><div class="card"><div class="card-body">采购单不存在或正在加载，请返回列表重试。</div></div></div>`;
+  }
+  const parts = purchaseDetailParts(po);
+  const footer = parts.footer.replace('<button class="btn" data-action="close-modal" type="button">关闭</button>', '<button class="btn ghost" data-nav="#/purchases" type="button">返回列表</button>');
+  setTimeout(() => bindPurchaseDetailTabs(), 0);
+  return docPageHTML({
+    title: esc(po.no),
+    badge: statusBadge('purchase', po.status),
+    subtitle: `${esc(po.supplierName || '—')} · ${esc(po.date)} · 制单 ${esc(po.createdByName || '—')}`,
+    backHref: '#/purchases',
+    body: parts.body,
+    footer,
+    className: 'sp-detail',
   });
 }
+
 async function openPurchaseFreight(id) {
   const po = await loadPurchaseDoc(id);
   if (!po) { toast('采购单不存在或已被删除', 'warn'); return; }
