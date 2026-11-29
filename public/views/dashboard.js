@@ -34,18 +34,22 @@ export function renderDashboard() {
   const recent = usingSummary ? dash.recentSales : stats.recentSales;
   const maxDay = Math.max(1, ...month.daily.map((d) => d.sales));
 
-  return `<div class="section-stack">
-    <section class="hero">
-      <div>
-        <div class="hero-eyebrow">${weekdayCN()} · ${esc(store.state.settings.companyName)}</div>
-        <h2>${greeting()}，${esc(user?.name || '伙伴')}</h2>
-        <p>本月销售 ${money(month.salesAmount)} · 毛利 ${money(month.profit)} · 待收款 ${money(month.receivable)}</p>
-      </div>
-      <div class="hero-actions">
-        <button class="btn light" data-nav="#/sales/new" type="button">${icon('plus')} 新订单</button>
+  return `<div class="section-stack sp-page">
+    <div class="sp-head">
+      <div class="sp-head-text"><h2>工作台</h2><p>${weekdayCN()} · ${esc(store.state.settings.companyName)} · ${greeting()}，${esc(user?.name || '伙伴')}</p></div>
+      <div class="sp-head-actions">
+        <button class="btn primary" data-nav="#/sales/new" type="button">${icon('plus')} 新订单</button>
         <button class="btn" data-nav="#/receipts" type="button">${icon('wallet')} 收款</button>
       </div>
-    </section>
+    </div>
+
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">本月销售</span><span class="sp-money-v">${money(month.salesAmount)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">毛利</span><span class="sp-money-v">${money(month.profit)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">待收款</span><span class="sp-money-v ${month.receivable ? 'is-due' : 'is-zero'}">${money(month.receivable)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">待发货</span><span class="sp-money-v ${readyCount ? 'is-due' : 'is-zero'}">${readyCount} <em>张</em></span></div>
+      <div class="sp-money-note">${month.salesCount} 张订单 · ${qty(month.salesQty)} 件 · 毛利率 ${pct(month.margin || 0)}</div>
+    </div>
 
     <section class="task-grid">
       <button class="task-card ${taskCounts.audit ? 'hot' : ''}" data-nav="#/sales?tab=audit" type="button"><span class="task-card-label">待审核</span><strong>${taskCounts.audit}</strong><span class="task-card-foot">负毛利 / 缺资料</span></button>
@@ -53,13 +57,6 @@ export function renderDashboard() {
       <button class="task-card" data-nav="#/sales?tab=unpaid" type="button"><span class="task-card-label">待收款</span><strong>${taskCounts.unpaid}</strong><span class="task-card-foot">客户未收清</span></button>
       <button class="task-card" data-nav="#/purchases?tab=unpaid" type="button"><span class="task-card-label">待付供应商</span><strong>${taskCounts.payable}</strong><span class="task-card-foot">采购未付清</span></button>
       <button class="task-card ${taskCounts.purchaseReturns ? 'hot' : ''}" data-nav="#/purchase-returns?status=pending" type="button"><span class="task-card-label">采购退货待审批</span><strong>${taskCounts.purchaseReturns}</strong><span class="task-card-foot">退回供应商待管理员确认</span></button>
-    </section>
-
-    <section class="stat-grid">
-      ${statCard('本月销售', money(month.salesAmount), `${month.salesCount} 张订单 · ${qty(month.salesQty)} 件`, 'sale', '', { nav: '#/sales', title: '查看本月订单' })}
-      ${statCard('毛利', money(month.profit), `实际成本 ${money(month.actualCost)} · 毛利率 ${pct(month.margin)}`, 'chart', 'blue', { nav: '#/reports', title: '查看经营报表' })}
-      ${statCard(bal.net < -0.005 ? '客户待收' : (bal.net > 0.005 ? '客户预收' : '客户余额'), money(Math.abs(bal.net)), `预收 ${money(bal.prepaid)} · 待收 ${money(bal.owed)}`, 'wallet', bal.net < -0.005 ? 'red' : '', { nav: '#/customers', title: '查看客户余额明细' })}
-      ${statCard('待发货', `${readyCount} 张`, '已确认未发出', 'truck', readyCount ? 'blue' : '', { nav: '#/packages', title: '去发货' })}
     </section>
 
     ${store.state.products.length === 0 ? `<section class="onboard">
@@ -102,7 +99,7 @@ export function renderDashboard() {
     <section class="dashboard-bottom">
       <div class="card">
         <div class="card-head"><div><h3 class="card-title">最近销售单</h3><p class="card-sub">三个人看到的是同一份实时数据</p></div><button class="link-btn" data-nav="#/sales" type="button">全部 ${icon('chevronRight', 12)}</button></div>
-        ${recent.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>单号 / 客户</th><th>日期</th><th class="num">金额</th><th>状态</th><th>收款</th></tr></thead><tbody>
+        ${recent.length ? `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table"><thead><tr><th>单号 / 客户</th><th>日期</th><th class="num">金额</th><th>状态</th><th>收款</th></tr></thead><tbody>
           ${recent.map((s) => `<tr data-action="view-sale" data-id="${esc(s.id)}" style="cursor:pointer"><td><div class="cell-title code-text">${esc(s.no)}</div><div class="cell-sub">${esc(s.customerName)}</div></td><td class="muted">${esc(s.date)}</td><td class="num money strong">${money(s.totalAmount)}</td><td>${statusBadge('sale', s.status)}</td><td>${paymentBadge(s.totalAmount, s.received)}</td></tr>`).join('')}
         </tbody></table></div>` : emptyState('sale', '还没有销售单', '客户确认礼盒需求后，开第一张销售单。', `<button class="btn primary" data-nav="#/sales/new" type="button">${icon('plus')} 新建销售单</button>`)}
       </div>
