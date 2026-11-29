@@ -2292,6 +2292,7 @@ function handleSalesPage(req, res, url) {
       shippingCompany: s.shippingCompany || supplierLogistics.company,
       trackingNo: s.trackingNo || (!s.shippingCompany ? supplierLogistics.trackingNo : ''),
       supplierShipments: s.supplierShipments || [],
+      createdAt: s.createdAt || '',
       createdByName: s.createdByName,
       lines: s.lines.map((l) => ({ code: l.code, name: l.name, qty: l.qty, amount: l.amount })),
     };
@@ -2336,6 +2337,7 @@ function handleSalesPageSql(req, res, url) {
       auditStatus: s.auditStatus || 'approved',
       auditReasons: s.auditReasons || [],
       freight: s.freight, shippingCompany: s.shippingCompany || supplierLogistics.company, trackingNo: s.trackingNo || supplierLogistics.trackingNo, supplierShipments: s.supplierShipments || [],
+      createdAt: s.createdAt || '',
       createdByName: s.createdByName,
       lines: (s.lines || []).map((l) => ({ code: l.code, name: l.name, qty: l.qty, amount: l.amount })),
     };

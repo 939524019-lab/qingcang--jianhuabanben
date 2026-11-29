@@ -49,8 +49,8 @@
 
 /* 外壳跟随：订单页在时，顶栏那行大标题让给页内页头，避免标题重复
    （不支持 :has() 的浏览器会同时显示两处标题，但不影响功能） */
-body:has(.sp-page) .page-heading { display: none; }
-body:has(.sp-page) .topbar { height: 52px; }
+/* 订单页自带页头（标题+副标题+主操作），外壳那行标题就不用了 */
+body:has(.sp-page) .topbar { display: none; }
 
 /* ---------- 页头 ---------- */
 .sp-page .sp-head { display: flex; align-items: flex-end; gap: 14px; }
@@ -423,4 +423,172 @@ body.sp-cell-dragging .sp-page #sale-table tbody td { cursor: cell; }
   .sp-page .sp-money { overflow-x: auto; }
   .sp-page .sp-money-note { display: none; }
   .sp-page .filter-bar .field label { display: none; }
+}
+
+/* ===========================================================================
+   全局外壳：左侧竖栏 → 顶部横排导航（2026-11-30）
+   ---------------------------------------------------------------------------
+   导航是共用的，所以这一段是全站生效：所有页面都从「左边 232px 竖栏」换成
+   「顶部 54px 横条」，横向让出的 232px 全部给内容区（表格/列表）。
+   页面标题那一行（.topbar）保留给其它页面；订单页自带页头，那一行隐藏。
+   =========================================================================== */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  grid-template-columns: none;
+}
+
+.topnav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 54px;
+  padding: 0 14px 0 16px;
+  background: var(--sp-surface, #fff);
+  border-bottom: 1px solid var(--sp-line, #e4e9e4);
+}
+.main { flex: 1; min-width: 0; }
+
+/* 品牌 */
+.topnav .nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 0 6px 0 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.topnav .nav-brand .brand-mark {
+  width: 26px; height: 26px; border-radius: 7px;
+  background: var(--sp-brand, #14614f); color: #fff;
+  display: grid; place-items: center;
+  font-size: 14px; font-weight: 700;
+  box-shadow: none;
+}
+.topnav .nav-brand .brand-name {
+  font-size: 14px; font-weight: 700; color: var(--sp-ink, #16211d);
+  letter-spacing: .01em; white-space: nowrap;
+}
+.topnav .nav-brand:hover .brand-name { color: var(--sp-brand, #14614f); }
+
+/* 导航项 */
+.topnav .nav-main {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.topnav .nav-main::-webkit-scrollbar { height: 0; }
+.topnav .nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sp-ink-2, #3f4c46);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background .12s ease, color .12s ease;
+}
+.topnav .nav-item svg { width: 15px; height: 15px; opacity: .85; color: var(--sp-muted, #78857d); }
+.topnav .nav-item:hover { background: var(--sp-surface-2, #fafbfa); color: var(--sp-ink, #16211d); }
+.topnav .nav-item.active,
+.topnav .nav-sub.on > summary.nav-item {
+  background: var(--sp-brand-soft, #eaf4ef);
+  color: var(--sp-brand, #14614f);
+  font-weight: 600;
+  box-shadow: none;
+}
+.topnav .nav-item.active svg,
+.topnav .nav-sub.on > summary.nav-item svg { color: var(--sp-brand, #14614f); opacity: 1; }
+.topnav .nav-item.active::before { content: none; }  /* 清掉旧左栏的竖条 */
+.topnav .nav-item .nav-badge {
+  margin: 0 0 0 2px;
+  min-width: 17px; height: 16px; padding: 0 5px;
+  border-radius: 99px;
+  background: var(--sp-brand, #14614f); color: #fff;
+  font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center;
+}
+.topnav .nav-sep {
+  flex: none; width: 1px; height: 16px; margin: 0 6px;
+  background: var(--sp-line, #e4e9e4);
+}
+
+/* 「资料」下拉 */
+.topnav .nav-sub { position: relative; }
+.topnav .nav-sub > summary { list-style: none; user-select: none; }
+.topnav .nav-sub > summary::-webkit-details-marker { display: none; }
+.topnav .nav-sub[open] > summary {
+  background: var(--sp-brand-soft, #eaf4ef); color: var(--sp-brand, #14614f);
+}
+.topnav .nav-sub-items {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 45;
+  min-width: 132px; padding: 5px;
+  background: var(--sp-surface, #fff);
+  border: 1px solid var(--sp-line, #e4e9e4);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(20, 50, 40, .12);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.topnav .nav-sub-items .nav-item { width: 100%; justify-content: flex-start; height: 30px; }
+
+/* 右侧全局动作 */
+.topnav .nav-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.topnav .nav-actions .btn { height: 30px; }
+.topnav .nav-actions .btn.ghost { color: var(--sp-muted, #78857d); }
+.topnav .nav-actions .btn.ghost:hover { background: var(--sp-surface-2, #fafbfa); color: var(--sp-ink, #16211d); }
+/* 窄屏时宁可让导航横向滚动，也不要把同步状态/用户挤成一个小椭圆 */
+.topnav .nav-actions > * { flex: none; }
+.topnav .user-chip { padding-left: 6px; border-left: 1px solid var(--sp-line, #e4e9e4); }
+/* 同步状态放在导航条上，别被旧顶栏那套「窄屏只留圆点」的规则吃掉文字 */
+.topnav .save-status { height: 28px; max-width: none; }
+.topnav .save-status .dot { display: inline-block !important; flex: none; }
+.topnav .save-status > span:last-child { display: inline !important; white-space: nowrap; }
+
+/* 页面标题那一行（订单页隐藏） */
+.topbar {
+  position: static;
+  min-height: 46px;
+  padding: 0 20px;
+  background: transparent;
+  border-bottom: 0;
+  backdrop-filter: none;
+}
+.topbar .page-heading h1 { font-size: 18px; }
+.topbar .page-heading p { font-size: 11.5px; }
+
+/* 窄屏：导航横向滚动，右侧动作逐步收成图标 */
+@media (max-width: 1400px) {
+  .topnav .nav-actions-label { display: none; }
+  .topnav { gap: 10px; }
+}
+@media (max-width: 1100px) {
+  .topnav .user-chip-name, .topnav .user-chip .badge { display: none; }
+}
+@media (max-width: 900px) {
+  .topnav .nav-brand .brand-name { display: none; }
 }

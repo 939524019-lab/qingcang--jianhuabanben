@@ -358,68 +358,56 @@ function renderApp() {
   const [title, subtitle] = PAGE_META[activeRoute.name] || PAGE_META.dashboard;
   document.title = `${title} · 轻仓礼盒`;
   app.className = 'app-shell';
-  app.innerHTML = `<aside class="sidebar">
-    <div class="brand"><div class="brand-mark">礼</div><div class="brand-text"><div class="brand-name">轻仓礼盒</div><div class="brand-sub">协 作 工 作 台</div></div></div>
-    <nav class="nav-group">
-      <div class="nav-label">经营</div>
+  app.innerHTML = `<header class="topnav">
+    <button class="nav-brand" data-nav="#/dashboard" type="button" title="${esc(store.state.settings.companyName)} · ${store.state.users.filter((u) => u.active).length} 位成员"><span class="brand-mark">礼</span><span class="brand-name">轻仓礼盒</span></button>
+    <nav class="nav-main">
       ${navItem('dashboard', '工作台', 'dashboard', activeRoute)}
       ${navItem('sales', '订单', 'sale', activeRoute, pendingSales())}
       ${navItem('purchases', '采购', 'purchase', activeRoute)}
       ${navItem('packages', '物流/包裹', 'box', activeRoute)}
-    </nav>
-    <nav class="nav-group">
-      <div class="nav-label">财务</div>
+      <span class="nav-sep" aria-hidden="true"></span>
       ${navItem('receipts', '收款', 'wallet', activeRoute)}
       ${navItem('reports', '报表', 'chart', activeRoute)}
     </nav>
-    <nav class="nav-group">
-      <div class="nav-label">资料</div>
-      <details class="nav-sub" ${['customers', 'suppliers', 'products'].includes(activeRoute.name) ? 'open' : ''}>
-        <summary>${icon('users')}<span>资料</span></summary>
-        <div class="nav-sub-items">
-          ${navItem('customers', '客户', 'users', activeRoute)}
-          ${navItem('suppliers', '供应商', 'truck', activeRoute)}
-          ${navItem('products', '商品', 'box', activeRoute)}
+    <span class="nav-sep" aria-hidden="true"></span>
+    <details class="nav-sub ${['customers', 'suppliers', 'products'].includes(activeRoute.name) ? 'on' : ''}">
+      <summary class="nav-item">${icon('users')}<span>资料</span></summary>
+      <div class="nav-sub-items">
+        ${navItem('customers', '客户', 'users', activeRoute)}
+        ${navItem('suppliers', '供应商', 'truck', activeRoute)}
+        ${navItem('products', '商品', 'box', activeRoute)}
+      </div>
+    </details>
+    ${navItem('team', '设置', 'settings', activeRoute)}
+    <div class="nav-actions">
+      <button class="icon-btn" data-action="show-help" type="button" title="使用说明">${icon('help')}</button>
+      <div class="quick-menu-wrap">
+        <button class="btn ghost" data-action="toggle-quick-menu" type="button">${icon('search')} <span class="nav-actions-label">查询窗口</span></button>
+        <div class="quick-menu" id="quick-menu" hidden>
+          <button type="button" data-action="open-quick" data-kind="customers">客户查询</button>
+          <button type="button" data-action="open-quick" data-kind="suppliers">供应商查询</button>
+          <button type="button" data-action="open-quick" data-kind="products">商品查询</button>
+          <button type="button" data-action="open-quick" data-kind="returns">退货单</button>
         </div>
-      </details>
-    </nav>
-    <nav class="nav-group">
-      <div class="nav-label">管理</div>
-      ${navItem('team', '设置', 'settings', activeRoute)}
-    </nav>
-    <div class="sidebar-foot">
-      <div><strong>${esc(store.state.settings.companyName)}</strong></div>
-      <div>${store.state.users.filter((u) => u.active).length} 位成员 · 本地试验版</div>
-      <button class="sidebar-help" data-action="show-help" type="button">${icon('help')} 使用说明</button>
+      </div>
+      <button class="icon-btn" data-action="theme-menu" type="button" title="切换界面主题">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M12 21c-1.7 0-2.2-1.2-1.2-2.4.9-1.1.4-2.6-1.1-2.6H7"/></svg>
+      </button>
+      <button class="icon-btn" id="notify-btn" data-action="toggle-notifications" type="button" title="提醒">${icon('alert')}<span id="notify-count" class="nav-badge" hidden></span></button>
+      <button class="btn ghost refresh-now" data-action="refresh-now" type="button" title="立即刷新当前页">${icon('refresh')} <span class="nav-actions-label">刷新</span></button>
+      <button class="save-status" id="sync-status" data-action="sync-now" type="button"></button>
+      <div class="user-chip" title="${esc(store.user.name)}">
+        <span class="avatar">${esc(store.user.name.slice(0, 1))}</span>
+        <span class="user-chip-name">${esc(store.user.name)}</span>
+        <span class="badge ${store.user.role === 'admin' ? 'amber' : store.user.role === 'readonly' ? 'gray' : 'blue'}">${store.user.role === 'admin' ? '管理员' : store.user.role === 'readonly' ? '只读+收款' : '业务员'}</span>
+      </div>
+      <button class="icon-btn" data-action="logout" type="button" title="退出登录">${icon('logout')}</button>
+      ${store.user.role === 'readonly' ? '' : `<button class="btn primary" data-nav="#/sales/new" type="button">${icon('plus')} <span>新销售单</span></button>`}
     </div>
-  </aside>
+  </header>
   <div class="main">
     <header class="topbar">
       <div class="page-heading"><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div>
-      <div class="top-actions">
-        <div class="quick-menu-wrap">
-          <button class="btn ghost" data-action="toggle-quick-menu" type="button">${icon('search')} 查询窗口</button>
-          <div class="quick-menu" id="quick-menu" hidden>
-            <button type="button" data-action="open-quick" data-kind="customers">客户查询</button>
-            <button type="button" data-action="open-quick" data-kind="suppliers">供应商查询</button>
-            <button type="button" data-action="open-quick" data-kind="products">商品查询</button>
-            <button type="button" data-action="open-quick" data-kind="returns">退货单</button>
-          </div>
-        </div>
-        <button class="icon-btn" data-action="theme-menu" type="button" title="切换界面主题">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M12 21c-1.7 0-2.2-1.2-1.2-2.4.9-1.1.4-2.6-1.1-2.6H7"/></svg>
-        </button>
-        <button class="icon-btn" id="notify-btn" data-action="toggle-notifications" type="button" title="提醒">${icon('alert')}<span id="notify-count" class="nav-badge" hidden></span></button>
-        <button class="btn ghost refresh-now" data-action="refresh-now" type="button" title="立即刷新当前页">${icon('refresh')} <span>刷新</span></button>
-        <button class="save-status" id="sync-status" data-action="sync-now" type="button"></button>
-        <div class="user-chip" title="${esc(store.user.name)}">
-          <span class="avatar">${esc(store.user.name.slice(0, 1))}</span>
-          <span class="user-chip-name">${esc(store.user.name)}</span>
-          <span class="badge ${store.user.role === 'admin' ? 'amber' : store.user.role === 'readonly' ? 'gray' : 'blue'}">${store.user.role === 'admin' ? '管理员' : store.user.role === 'readonly' ? '只读+收款' : '业务员'}</span>
-        </div>
-        <button class="icon-btn" data-action="logout" type="button" title="退出登录">${icon('logout')}</button>
-        ${store.user.role === 'readonly' ? '' : `<button class="btn primary" data-nav="#/sales/new" type="button">${icon('plus')} <span>新销售单</span></button>`}
-      </div>
     </header>
     <main class="view ${(['sales', 'purchases', 'packages', 'receipts', 'ledger', 'reconciliation'].includes(activeRoute.name) && !activeRoute.sub) ? 'view-wide' : ''}">
       <div id="remote-slot"></div>

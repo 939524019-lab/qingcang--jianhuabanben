@@ -793,8 +793,8 @@ document.addEventListener('click', (event) => {
 const COL_WIDTH_KEY = 'qc-sale-col-widths-v2';
 const ROW_HEIGHT_KEY = 'qc-sale-row-height';
 const DEFAULT_COL_WIDTHS = {
-  check: 34, no: 134, at: 104, customer: 158, contact: 56, items: 134, qty: 44, amount: 82,
-  freight: 54, unpaid: 64, status: 78, courier: 68, tracking: 110, by: 44, ops: 88,
+  check: 34, no: 146, at: 104, customer: 152, contact: 56, items: 130, qty: 44, amount: 82,
+  freight: 54, unpaid: 64, status: 78, courier: 68, tracking: 110, by: 44, ops: 84,
 };
 let colWidths = (() => {
   try { return { ...DEFAULT_COL_WIDTHS, ...(JSON.parse(localStorage.getItem(COL_WIDTH_KEY) || '{}') || {}) }; }
