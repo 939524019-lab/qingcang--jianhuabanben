@@ -5,6 +5,7 @@ import { store } from '../store.js';
 import { openCustomerForm } from './master.js';
 import { docPageHTML, docStepperHTML, docKVHTML } from '../doc-page.js';
 import { parseTrackingText, assignTrackingToPackages } from '../../shared/logistics-match.mjs';
+import { diffPurchaseAgainstSale } from '../../shared/purchase-sync.mjs';
 import { printSale, printSalesBatch, saleDocumentHTML } from '../print.js';
 import {
   appHooks, closeModal, confirmDialog, emptyState, esc, formValues, icon, money, openModal,
@@ -2099,6 +2100,11 @@ function saleDetailParts(sale) {
       ${store.user?.role === 'admin' ? `<button class="btn sm" data-action="sale-audit" data-id="${esc(id)}" type="button">审核通过</button>` : ''}
     </div>` : ''}
     ${sale.auditStatus === 'approved' && (sale.auditReasons || []).length ? `<div class="report-note">异常已确认${sale.auditedByName ? ` · ${esc(sale.auditedByName)}` : ''}${sale.auditNote ? `：${esc(sale.auditNote)}` : ''}</div>` : ''}
+    ${(() => {
+      const d = diffPurchaseAgainstSale(store.state, id);
+      if (!d.summary.changes) return '';
+      return `<div class="banner warn" style="margin:8px 0">${icon('alert')}<div><strong>关联采购单有 ${d.summary.changes} 处不一致</strong>（涉及 ${d.summary.purchases} 张，金额 ${money(d.summary.amountDelta)}）—— 销售单改过之后采购单没跟上。<button class="link-btn" data-action="open-purchase-sync" data-id="${esc(id)}" type="button">查看差异并同步</button></div></div>`;
+    })()}
     ${sale.creditWarning ? `<div class="banner error">${icon('help')}<div>${esc(sale.creditWarning)}；请管理员确认是否继续。</div></div>` : ''}
     ${sale.advanceWarning ? `<div class="banner error">${icon('help')}<div>${esc(sale.advanceWarning)}；请管理员确认垫资风险。</div></div>` : ''}
     <div class="doc-grid-title">客户与收货</div>
@@ -2282,6 +2288,37 @@ export function renderSaleDetail(route) {
     className: 'sp-detail',
   });
 }
+/** 差异预览：列出 改数量 / 加行 / 删行，勾选后应用到采购单 */
+function openPurchaseSync(saleId) {
+  const d = diffPurchaseAgainstSale(store.state, saleId);
+  if (!d.summary.changes) { toast('关联采购单和销售单已经一致', 'success'); return; }
+  const idOf = (g, i) => `${g.purchaseId}:${i.type}:${i.key}`;
+  const typeLabel = { qty: '改数量', add: '加一行', remove: '删一行' };
+  const typeTone = { qty: 'blue', add: 'green', remove: 'red' };
+  const groups = d.groups.filter((g) => g.items.length).map((g) => `
+    <div class="linked-box" style="margin-bottom:8px">
+      <div class="linked-head"><strong>${esc(g.supplierName || '—')}</strong><span class="mono muted">${esc(g.purchaseNo)}</span><span class="badge amber">${g.items.length} 处差异</span></div>
+      ${g.items.map((i) => `<label class="check-inline" style="display:flex;gap:8px;align-items:flex-start;padding:4px 0">
+        <input type="checkbox" class="purchase-sync-pick" value="${idOf(g, i)}" checked />
+        <span><span class="badge ${typeTone[i.type]}">${typeLabel[i.type]}</span> <strong>${esc(i.name)}</strong>
+        <span class="muted">${i.type === 'add' ? `新增 ${qty(i.to)}` : i.type === 'remove' ? `移除 ${qty(i.from)}` : `${qty(i.from)} → ${qty(i.to)}`}</span>
+        <span class="${i.amountDelta >= 0 ? 'delta-minus' : 'delta-plus'}">${i.amountDelta >= 0 ? '+' : '−'}${money(Math.abs(i.amountDelta))}</span></span>
+      </label>`).join('')}
+    </div>`).join('');
+  const manual = d.manual.length ? `<div class="banner warn">${icon('alert')}<div><strong>这些系统不会自动改：</strong><br/>
+    ${d.manual.map((m) => `${esc(m.purchaseNo)}（${esc(m.supplierName || '—')}）${esc(m.reason)}，差额 ${money(m.amountDelta)}`).join('<br/>')}
+    <br/>请手工处理（或走采购退货）。</div></div>` : '';
+  openModal({
+    title: '按销售单重算采购单',
+    subtitle: `销售单 ${d.saleNo} · 共 ${d.summary.changes} 处差异 · 金额 ${money(d.summary.amountDelta)}`,
+    size: 'lg',
+    body: `<div class="banner info">${icon('help')}<div>只应用你勾选的差异；已经到货、已有付款的采购单不在列表里（下面单独列出）。</div></div>
+      ${groups}${manual}`,
+    footer: `<button class="btn" data-action="close-modal" type="button">取消</button>
+      <button class="btn primary" data-action="apply-purchase-sync" data-sale-id="${esc(saleId)}" type="button">应用选中的差异</button>`,
+  });
+}
+
 async function openSaleStatus(id, status) {
   const sale = await loadSaleDoc(id);
   if (!sale) { toast('销售单不存在或已被删除', 'warn'); return; }
@@ -3075,6 +3112,19 @@ registerActions({
   'detail-scroll': (el) => {
     const target = el.dataset.target && document.getElementById(el.dataset.target);
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+  'open-purchase-sync': (el) => openPurchaseSync(el.dataset.id),
+  'apply-purchase-sync': async (el) => {
+    const selected = [...document.querySelectorAll('.purchase-sync-pick:checked')].map((x) => x.value);
+    if (!selected.length) { toast('至少勾一条再应用', 'warn'); return; }
+    try {
+      await store.action('purchase.syncFromSale', { saleId: el.dataset.saleId, selected });
+      closeModal();
+      toast(`已同步 ${selected.length} 处修改到采购单`, 'success');
+      appHooks.refresh();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   },
   'sale-status-tab': (el) => {
     const view = el.dataset.view || 'all';
