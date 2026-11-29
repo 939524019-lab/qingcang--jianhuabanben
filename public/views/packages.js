@@ -11,12 +11,13 @@ import { openSavedViews } from '../saved-views.js';
 import { assignTrackingToPackages, parseTrackingText } from '../../shared/logistics-match.mjs';
 
 const PACKAGE_STATUS = {
-  pending: { label: '待发货', tone: 'amber' },
-  shipped: { label: '已发货', tone: 'blue' },
-  signed: { label: '已签收', tone: 'green' },
+  pending: { label: '待发', tone: 'amber' },
+  shipped: { label: '在途', tone: 'blue' },
+  signed: { label: '已签', tone: 'green' },
   exception: { label: '异常', tone: 'red' },
   void: { label: '已作废', tone: 'gray' },
 };
+const PACKAGE_STATUS_TEXT = { all: '全部', pending: '待发', shipped: '在途', signed: '已签', exception: '异常', void: '已作废' };
 
 /* ============================================================
    v2.90（登录瘦身第 2 步）：包裹 / 地址组列表改调 /api/list
@@ -27,6 +28,23 @@ const GROUP_PAGE_SIZE = 200;
 const packageList = { page: 1, pages: 1, total: 0, stats: null, rows: new Map(), seq: 0 };
 const groupList = { page: 1, pages: 1, total: 0, stats: null, rows: new Map(), seq: 0 };
 
+const EXPRESS_FILTER_OPTIONS = [
+  ...['顺丰', '京东', '德邦', '圆通', '中通', '韵达', '极兔', '申通', '邮政', '其他'].map((x) => ({ value: x, label: x })),
+  { value: 'none', label: '未填' },
+];
+
+/** 本地日期（yyyy-mm-dd），用于「今日已发」 */
+function localDateText(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function countShippedToday(list) {
+  const today = localDateText();
+  return (list || []).filter((p) => p.shippedAt && localDateText(p.shippedAt) === today).length;
+}
+
 function packageStatSnapshot() {
   if (packageList.stats) return packageList.stats;
   const list = store.state.packages || [];
@@ -34,6 +52,7 @@ function packageStatSnapshot() {
   return {
     total: list.length, pending: count('pending'), shipped: count('shipped'),
     signed: count('signed'), exception: count('exception'), void: count('void'),
+    shippedToday: countShippedToday(list),
     groups: packageAddressGroups(store.state).length,
   };
 }
@@ -44,15 +63,28 @@ function packageHasFilter() {
     || Boolean(String(s.keyword || '').trim());
 }
 
+/** 日期快捷区间：今天 / 近 7 天 / 近 30 天 → from/to */
+function packageDateWindow(range) {
+  if (!range) return { from: '', to: '' };
+  const now = new Date();
+  const to = localDateText(now);
+  if (range === 'today') return { from: to, to };
+  const days = range === '7d' ? 6 : range === '30d' ? 29 : 0;
+  return { from: localDateText(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days)), to };
+}
+
 function packageQueryParams(page = 1) {
   const s = getFilterState('package-table') || {};
   const params = new URLSearchParams({ kind: 'packages', page: String(page), size: String(PACKAGE_PAGE_SIZE) });
-  const map = { keyword: 'q', status: 'status', customer: 'customer', issue: 'issue', dateFrom: 'from', dateTo: 'to' };
+  const map = { keyword: 'q', status: 'status', express: 'express', linked: 'linked', issue: 'issue' };
   for (const [key, target] of Object.entries(map)) {
     const value = s[key];
     if (value === undefined || value === null || value === '' || value === 'all') continue;
     params.set(target, String(value));
   }
+  const { from, to } = packageDateWindow(s.range);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
   return params;
 }
 
@@ -65,21 +97,23 @@ function groupQueryParams(page = 1) {
 }
 
 function packageFilterFields() {
-  const customers = (store.state.customers || [])
-    .filter((c) => c.active !== false)
-    .sort((a, b) => a.code.localeCompare(b.code, 'zh-CN'))
-    .map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` }));
   return [
-    { key: 'status', label: '状态', type: 'select', options: Object.entries(PACKAGE_STATUS).map(([value, v]) => ({ value, label: v.label })) },
+    { key: 'range', label: '日期', type: 'select', placeholder: '全部时间', options: [
+      { value: 'today', label: '今天' },
+      { value: '7d', label: '近 7 天' },
+      { value: '30d', label: '近 30 天' },
+    ] },
+    { key: 'express', label: '快递', type: 'select', options: EXPRESS_FILTER_OPTIONS },
+    { key: 'linked', label: '关联单', type: 'select', options: [
+      { value: 'yes', label: '有销售单' },
+      { value: 'no', label: '无销售单' },
+    ] },
     { key: 'issue', label: '问题', type: 'select', options: [
       { value: 'overdue_pending', label: '超过1天未发货' },
       { value: 'overdue_shipped', label: '超过7天未签收' },
       { value: 'no_tracking', label: '已发但无单号' },
       { value: 'bad_address', label: '地址/电话不完整' },
     ] },
-    { key: 'customer', label: '客户', type: 'select', options: customers },
-    { key: 'dateFrom', label: '发货开始', type: 'date' },
-    { key: 'dateTo', label: '发货结束', type: 'date' },
   ];
 }
 function groupFilterFields() {
@@ -143,9 +177,9 @@ function packageRowOpsHTML(p) {
 }
 
 function packagePagerHTML(total, page, pages) {
-  if (pages <= 1) return `<div class="pager"><span class="pager-info">共 ${total} 个包裹 · 第 1/1 页</span></div>`;
+  if (pages <= 1) return `<div class="pager"><span class="pager-info">共 ${total} 件 · 第 1/1 页</span></div>`;
   const btn = (p, label, disabled) => `<button class="btn sm" data-action="package-page" data-page="${p}" type="button" ${disabled ? 'disabled' : ''}>${label}</button>`;
-  return `<div class="pager"><span class="pager-info">共 ${total} 个包裹 · 第 ${page}/${pages} 页</span>
+  return `<div class="pager"><span class="pager-info">共 ${total} 件 · 第 ${page}/${pages} 页</span>
     ${btn(1, '首页', page <= 1)}${btn(page - 1, '上一页', page <= 1)}
     ${btn(page + 1, '下一页', page >= pages)}${btn(pages, '末页', page >= pages)}</div>`;
 }
@@ -153,14 +187,12 @@ function packagePagerHTML(total, page, pages) {
 function updatePackageStats() {
   const stats = packageStatSnapshot();
   const setText = (selector, text) => { const el = document.querySelector(selector); if (el) el.textContent = text; };
-  setText('#package-stat-total', String(stats.total));
-  setText('#package-stat-total-foot', `待补录 ${stats.pending} · 已发 ${stats.shipped}`);
-  setText('#package-stat-pending', String(stats.pending));
-  setText('#package-stat-shipped', String(stats.shipped));
-  setText('#package-stat-signed', String(stats.signed));
-  setText('#package-stat-signed-foot', `异常 ${stats.exception}`);
-  setText('#package-stat-exception', String(stats.exception));
-  setText('#package-stat-groups', String(stats.groups));
+  const setPieces = (selector, n) => { const el = document.querySelector(selector); if (el) el.innerHTML = `${Number(n) || 0} <em>件</em>`; };
+  setPieces('#package-stat-pending', stats.pending);
+  setPieces('#package-stat-shipped', stats.shipped);
+  setPieces('#package-stat-exception', stats.exception);
+  setPieces('#package-stat-shipped-today', stats.shippedToday || 0);
+  setText('#package-stat-total-foot', `同地址可合并 ${stats.groups} 组`);
   setText('#address-group-count', `${stats.groups} 组`);
   for (const key of ['all', 'pending', 'shipped', 'signed', 'exception', 'void']) {
     const value = key === 'all' ? stats.total : stats[key];
@@ -180,11 +212,7 @@ function applyPackagePage(data) {
     host.innerHTML = emptyState('box', '还没有直发包裹', '供应商在采购单里登记直发后，这里会自动生成包裹。', `<button class="btn primary" data-nav="#/purchases" type="button">${icon('purchase')} 去采购单登记直发</button>`);
   } else {
     const rows = data.rows || [];
-    host.innerHTML = `<div class="sp-card-top">
-        <span class="sp-card-meta" id="package-count">共 ${packageList.total} 个包裹</span>
-        <span class="sp-card-meta sp-dim">勾选后可在底部批量填单号 / 打印面单</span>
-      </div>
-      <div class="table-wrap"><table class="data-table metric-table table-dense sp-table" id="package-table">
+    host.innerHTML = `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table" id="package-table">
         <colgroup><col style="width:34px"><col style="width:40px"><col style="width:96px"><col style="width:112px"><col><col style="width:170px"><col style="width:76px"><col style="width:132px"><col style="width:92px"><col style="width:132px"><col style="width:88px"></colgroup>
         <thead><tr><th class="col-check sp-fix-1"><input type="checkbox" id="package-select-all" /></th><th class="sp-fix-2">#</th><th>收件人</th><th>电话</th><th>收货地址</th><th>商品 / 件数</th><th>快递</th><th>运单号</th><th>状态</th><th>关联销售单</th><th class="col-ops sp-fix-end"></th></tr></thead>
         <tbody>${rows.map((p, index) => packageRowHTML(p, index)).join('')}
@@ -192,8 +220,15 @@ function applyPackagePage(data) {
         </tbody></table></div><div class="sp-foot"><div id="package-table-pager" class="sp-pager">${packagePagerHTML(packageList.total, packageList.page, packageList.pages)}</div></div>`;
   }
   const countEl = document.querySelector('#package-count');
-  if (countEl) countEl.textContent = `共 ${packageList.total} 个包裹`;
+  if (countEl) countEl.textContent = packageCountText();
   updatePackageStats();
+}
+
+/** 卡片顶部：当前页签 + 数量，如「待发 5 件」「共 10 个包裹」 */
+function packageCountText() {
+  const status = getFilterState('package-table')?.status || 'all';
+  if (status !== 'all' && PACKAGE_STATUS_TEXT[status]) return `${PACKAGE_STATUS_TEXT[status]} ${packageList.total} 件`;
+  return `共 ${packageList.total} 个包裹`;
 }
 
 async function loadPackagePage(page = 1) {
@@ -272,14 +307,13 @@ function packageTabsHTML() {
   const stats = packageStatSnapshot();
   const current = getFilterState('package-table')?.status || 'all';
   const tabs = [
-    ['all', '全部', stats.total],
-    ['pending', '待发货', stats.pending],
-    ['shipped', '已发货', stats.shipped],
-    ['signed', '已签收', stats.signed],
+    ['pending', '待发', stats.pending],
+    ['shipped', '在途', stats.shipped],
+    ['signed', '已签', stats.signed],
     ['exception', '异常', stats.exception],
-    ['void', '已作废', stats.void],
+    ['all', '全部', stats.total],
   ];
-  return `<div class="status-tabs" style="margin-bottom:2px">${tabs.map(([key, label, count]) => `<button class="status-tab ${current === key ? 'active' : ''}" data-action="package-tab" data-status="${key}" type="button">${label} <span class="muted" id="package-tab-count-${key}">${count || 0}</span></button>`).join('')}</div>`;
+  return `<div class="sp-tabs" id="package-status-tabs">${tabs.map(([key, label, count]) => `<button class="status-tab ${current === key ? 'active' : ''}" data-action="package-tab" data-status="${key}" type="button">${label}<span id="package-tab-count-${key}">${count || 0}</span></button>`).join('')}</div>`;
 }
 
 export function renderPackages() {
@@ -288,36 +322,49 @@ export function renderPackages() {
     <div class="sp-head">
       <div class="sp-head-text"><h2>物流 / 包裹</h2><p>按单号批量分配；今天要发哪些、卡在哪，一眼看完</p></div>
       <div class="sp-head-actions">
-        <button class="btn" data-action="package-logistics-import" type="button">${icon('upload')} 补录物流</button>
         <button class="btn" data-action="export-packages" type="button">${icon('download')} 导出</button>
-        <button class="btn ghost" data-action="package-saved-views" type="button">${icon('search')} 视图</button>
+        <button class="btn" data-action="reload-package-page" type="button">${icon('refresh')} 刷新</button>
+        <button class="btn" data-action="package-logistics-import" type="button">${icon('upload')} 补录物流</button>
         <button class="btn primary" data-action="package-batch-assign" type="button">${icon('clipboard')} 粘贴单号批量分配</button>
       </div>
     </div>
 
     <div class="sp-money">
-      <div class="sp-money-cell"><span class="sp-money-k">包裹</span><span class="sp-money-v" id="package-stat-total">${stats.total}</span></div>
-      <div class="sp-money-cell"><span class="sp-money-k">待发</span><span class="sp-money-v ${Number(stats.pending) > 0 ? 'is-due' : 'is-zero'}" id="package-stat-pending">${stats.pending}</span></div>
-      <div class="sp-money-cell"><span class="sp-money-k">已发</span><span class="sp-money-v" id="package-stat-shipped">${stats.shipped}</span></div>
-      <div class="sp-money-cell"><span class="sp-money-k">已签收</span><span class="sp-money-v" id="package-stat-signed">${stats.signed}</span></div>
-      <div class="sp-money-cell"><span class="sp-money-k">异常</span><span class="sp-money-v ${Number(stats.exception) > 0 ? 'is-due' : 'is-zero'}" id="package-stat-exception">${stats.exception}</span></div>
-      <div class="sp-money-note" id="package-stat-total-foot">地址组 ${stats.groups} 个 · 按收件人+电话+地址聚合</div>
+      <div class="sp-money-cell"><span class="sp-money-k">待发</span><span class="sp-money-v ${Number(stats.pending) > 0 ? 'is-due' : 'is-zero'}" id="package-stat-pending">${stats.pending} <em>件</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">在途</span><span class="sp-money-v" id="package-stat-shipped">${stats.shipped} <em>件</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">异常</span><span class="sp-money-v ${Number(stats.exception) > 0 ? 'is-due' : 'is-zero'}" id="package-stat-exception">${stats.exception} <em>件</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">今日已发</span><span class="sp-money-v" id="package-stat-shipped-today">${stats.shippedToday || 0} <em>件</em></span></div>
+      <div class="sp-money-note" id="package-stat-total-foot">同地址可合并 ${stats.groups} 组</div>
     </div>
-    ${packageTabsHTML()}
-    <section class="card">
-      <div class="card-head"><div><h3 class="card-title">供应商直发包裹</h3><p class="card-sub">供应商直发后自动生成；查看物流、签收、异常；漏登记可补录</p></div><div class="toolbar-right"><button class="btn ghost" data-action="package-saved-views" type="button">${icon('search')} 视图</button><button class="btn" data-action="export-packages" type="button">${icon('download')} 导出</button><button class="btn" data-action="package-logistics-import" type="button">${icon('upload')} 补录物流</button></div></div>
-      ${filterBarHTML('package-table', packageFilterFields())}
-      <div class="toolbar-left" id="package-batch-bar" style="padding:0 12px 8px" hidden>
-        <span class="card-sub">已选 <strong id="package-selected-count">0</strong> 个</span>
+
+    <div class="sp-workbar">
+      ${packageTabsHTML()}
+      <div class="sp-workbar-right">
+        <button class="sp-tool" data-action="package-saved-views" type="button" title="保存的筛选视图">${icon('search')} 视图</button>
+      </div>
+    </div>
+
+    <div class="sp-filter">${filterBarHTML('package-table', packageFilterFields(), {
+      searchPlaceholder: '收件人 / 电话 / 地址 / 运单号（可粘贴多个）',
+      tailHTML: `<button class="btn sm" data-action="package-open-groups" type="button">${icon('box')} 按地址合并</button>`,
+    })}</div>
+
+    <section class="sp-card">
+      <div class="sp-card-top">
+        <span class="sp-card-meta" id="package-count">${packageCountText()}</span>
+        <span class="sp-card-meta sp-dim">勾选后可在底部批量填单号 / 打印面单</span>
+      </div>
+      <div id="package-body"><div class="table-empty">正在加载包裹…</div></div>
+      <div class="batch-bar" id="package-batch-bar" hidden>
+        <span class="batch-info" id="package-batch-info">已选 <b>0</b> 件</span>
         <button class="btn sm primary" data-action="package-batch-assign" type="button">${icon('clipboard')} 粘贴单号分配</button>
         <button class="btn sm" data-action="package-batch-sign" type="button">${icon('check')} 批量签收</button>
         <button class="btn sm" data-action="package-batch-logistics" type="button">${icon('truck')} 批量填物流</button>
         ${store.user?.role === 'admin' ? `<button class="btn sm danger" data-action="package-batch-void" type="button">批量作废</button><button class="btn sm danger" data-action="package-batch-delete" type="button">批量删除</button>` : ''}
         <button class="btn sm ghost" data-action="package-batch-clear" type="button">清空选择</button>
       </div>
-      <div id="package-body"><div class="table-empty">正在加载包裹…</div></div>
     </section>
-    <details class="card sp-collapse">
+    <details class="card sp-collapse" id="address-group-section">
       <summary class="card-head" style="cursor:pointer;list-style:none">
         <div><h3 class="card-title">按地址合并（同收件地址多单，可合并发货）</h3><p class="card-sub">按收件人+电话+地址聚合，点开查看</p></div>
         <span class="badge" id="address-group-count">${stats.groups} 组</span>
@@ -491,9 +538,13 @@ function syncPackageSelectAll() {
   }
   const checked = boxes.filter((box) => box.checked).length;
   const bar = document.getElementById('package-batch-bar');
-  const count = document.getElementById('package-selected-count');
+  const info = document.getElementById('package-batch-info');
   if (bar) bar.hidden = checked === 0;
-  if (count) count.textContent = String(checked);
+  if (info) {
+    const rows = boxes.filter((box) => box.checked).map((box) => packageList.rows.get(box.dataset.id)).filter(Boolean);
+    const noTracking = rows.filter((p) => !p.expressNo).length;
+    info.innerHTML = `已选 <b>${checked}</b> 件${noTracking ? ` · 待填单号 <b>${noTracking}</b> 个` : ''}`;
+  }
 }
 
 document.addEventListener('change', (event) => {
@@ -513,10 +564,10 @@ function openBatchPackageLogistics() {
   if (!ids.length) { toast('请先勾选包裹', 'warn'); return; }
   const rows = ids.map((id) => packageList.rows.get(id)).filter(Boolean);
   const editable = rows.filter((p) => ['pending', 'shipped'].includes(p.status));
-  if (!editable.length) { toast('选中的包裹都不是待发货/已发货状态', 'warn'); return; }
+  if (!editable.length) { toast('选中的包裹都不是待发/在途状态', 'warn'); return; }
   openModal({
     title: '批量填物流',
-    subtitle: `已选 ${rows.length} 个，可填 ${editable.length} 个；已签收/已作废的不会出现在这里`,
+    subtitle: `已选 ${rows.length} 个，可填 ${editable.length} 个；已签/已作废的不会出现在这里`,
     size: 'xl',
     body: `<form id="package-batch-logistics-form" data-form="package-batch-logistics">
       <div class="banner info">${icon('help')}<div>只填需要更新的行；快递公司可留空，系统会按单号前缀识别，识别不出的再手动选。</div></div>
@@ -626,7 +677,7 @@ function openBatchAssignLogistics() {
   const checked = packageCheckedIds();
   const pool = assignPackagesPool();
   if (!pool.length) {
-    toast(checked.length ? '选中的包裹都不是待发货 / 已发货状态' : '当前列表没有待发包裹；先勾选包裹或切到「待发货」再分配', 'warn', 5000);
+    toast(checked.length ? '选中的包裹都不是待发 / 在途状态' : '当前列表没有待发包裹；先勾选包裹或切到「待发」再分配', 'warn', 5000);
     return;
   }
   assignState = {
@@ -740,6 +791,13 @@ function batchPackageStatus(status) {
 
 registerActions({
   'package-saved-views': () => openSavedViews({ tableId: 'package-table', title: '包裹查询视图' }),
+  'package-open-groups': () => {
+    const section = document.getElementById('address-group-section');
+    if (!section) return;
+    section.open = true;
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    loadAddressGroups(1);
+  },
   'package-tab': (el) => {
     closeModal(true);
     setFilter('package-table', 'status', el.dataset.status || 'all');
@@ -812,7 +870,7 @@ registerActions({
   // v2.91（登录瘦身）：单据按 id 取回（doc 会并入关联销售单），不再依赖整库 packages
   'package-delete': (el) => confirmDialog({
     title: '删除包裹',
-    message: '删除后包裹记录会消失，数量会回补到销售单剩余，并重新计算销售状态。已签收包裹删除后物流和签收凭证也会丢失，确认删除？',
+    message: '删除后包裹记录会消失，数量会回补到销售单剩余，并重新计算销售状态。已签包裹删除后物流和签收凭证也会丢失，确认删除？',
     confirmText: '删除',
     danger: true,
     onConfirm: async () => {
@@ -1051,7 +1109,7 @@ registerForms({
       if (failed.length) {
         toast(`已回填 ${rows.length - failed.length} 行；${failed.length} 行失败（第 ${failed.map((f) => f.rowNumber).join('、')} 行：${failed[0].error}）`, 'warn', 8000);
       } else {
-        toast(`物流回填完成：${rows.length} 行已发货`, 'success', 4000);
+        toast(`物流回填完成：${rows.length} 行已发`, 'success', 4000);
       }
       appHooks.refresh();
     } catch (error) { setFormError(form, error.message); }

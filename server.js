@@ -1397,6 +1397,16 @@ const LIST_KINDS = {
     match: (row, params) => {
       if (params.status && params.status !== 'all' && row.status !== params.status) return false;
       if (params.customer && params.customer !== 'all' && row.customerId !== params.customer) return false;
+      if (params.express) {
+        if (params.express === 'none') {
+          if (String(row.expressCompany || '').trim()) return false;
+        } else if (!String(row.expressCompany || '').includes(params.express)) return false;
+      }
+      if (params.linked) {
+        const hasSale = Boolean(row.salesNo);
+        if (params.linked === 'yes' && !hasSale) return false;
+        if (params.linked === 'no' && hasSale) return false;
+      }
       if (params.issue && params.issue !== 'all') {
         const today = dateISO();
         if (params.issue === 'overdue_pending' && (row.status !== 'pending' || ageDays(row.date, today) < 1)) return false;
@@ -1409,10 +1419,12 @@ const LIST_KINDS = {
     stats: () => {
       const list = currentState.packages || [];
       const count = (status) => list.filter((p) => p.status === status).length;
+      const today = dateISO();
       return {
         total: list.length,
         pending: count('pending'), shipped: count('shipped'), signed: count('signed'),
         exception: count('exception'), void: count('void'),
+        shippedToday: list.filter((p) => p.shippedAt && dateISO(p.shippedAt) === today).length,
         groups: ctx.addressGroups().length,
       };
     },
@@ -1473,6 +1485,9 @@ function handleListPage(req, res, url) {
     type: String(qp.get('type') || ''),
     customer: String(qp.get('customer') || ''),
     source: String(qp.get('source') || ''),
+    express: String(qp.get('express') || ''),
+    linked: String(qp.get('linked') || ''),
+    issue: String(qp.get('issue') || ''),
     from: String(qp.get('from') || ''),
     to: String(qp.get('to') || ''),
     min: qp.get('min'),

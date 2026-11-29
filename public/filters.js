@@ -27,7 +27,7 @@ export function setFilter(tableId, key, value) {
  * 生成筛选栏 HTML。
  * fields: [{ key, label, type: 'select'|'date'|'text'|'number', options?: [{value,label}] }]
  */
-export function filterBarHTML(tableId, fields) {
+export function filterBarHTML(tableId, fields, options = {}) {
   const state = ensure(tableId);
   const inputs = fields.map((field) => {
     const value = state[field.key] ?? '';
@@ -47,8 +47,9 @@ export function filterBarHTML(tableId, fields) {
     return `<div class="field"><label>${esc(field.label)}</label><input type="text" data-filter-key="${esc(field.key)}" data-filter-table="${esc(tableId)}" value="${esc(value)}" placeholder="${esc(field.placeholder || '')}" style="width:140px" /></div>`;
   }).join('');
   return `<div class="filter-bar" data-filter-bar="${esc(tableId)}">
-    <div class="search-box">${icon('search')}<input id="${esc(tableId)}-search" data-filter-key="keyword" data-filter-table="${esc(tableId)}" value="${esc(state.keyword || '')}" placeholder="粘贴单号 / 名称 / 物流单号" autocomplete="off" style="width:280px" /></div>
+    <div class="search-box">${icon('search')}<input id="${esc(tableId)}-search" data-filter-key="keyword" data-filter-table="${esc(tableId)}" value="${esc(state.keyword || '')}" placeholder="${esc(options.searchPlaceholder || '粘贴单号 / 名称 / 物流单号')}" autocomplete="off" style="width:280px" /></div>
     ${inputs}
+    ${options.tailHTML ? `<div class="filter-tail">${options.tailHTML}</div>` : ''}
     <button class="btn sm ghost" data-action="clear-filters" data-table="${esc(tableId)}" type="button">清除条件</button>
     <div class="filter-chips" id="${esc(tableId)}-chips"></div>
   </div>`;

@@ -176,6 +176,8 @@ body:has(.sp-page) .topbar { display: none; }
 }
 .sp-page .filter-bar .search-box input:focus { outline: none; }
 .sp-page .filter-bar > .btn { margin-left: 0; }
+.sp-page .filter-bar .filter-tail { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.sp-page .filter-bar[data-filter-bar="package-table"] .search-box { max-width: 340px; }
 .sp-page .filter-chips { flex-basis: 100%; display: flex !important; align-items: center; gap: 6px; }
 .sp-page .filter-chips:empty { display: none !important; }
 .sp-page .filter-chip {
@@ -407,6 +409,11 @@ body.sp-cell-dragging .sp-page .sp-table tbody td { cursor: cell; }
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
   padding: 8px 12px; border-top: 1px solid var(--sp-line);
   background: #123f33; color: #eaf4ef;
+}
+/* 顶栏版外壳没有左侧竖栏：批量栏改成左右留白的浮条（styles.css 里还是 226px 侧栏偏移） */
+.sp-page .batch-bar:not([hidden]) {
+  left: 16px; right: 16px; bottom: 12px; border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 8px; box-shadow: 0 14px 30px rgba(12, 48, 38, .28);
 }
 .sp-page .batch-bar[hidden] { display: none !important; }
 /* 批量栏出现时把表格让出高度，避免整页被顶出屏幕 */
@@ -858,8 +865,21 @@ body.sp-cell-dragging .sp-page .sp-table tbody td { cursor: cell; }
 .sp-page #package-body .table-wrap {
   max-height: calc(100vh - 470px); min-height: 240px; overflow: auto;
 }
+/* 批量栏出现时把表格让出高度，避免整页被顶出屏幕 */
+.sp-page .sp-card:has(.batch-bar:not([hidden])) #package-body .table-wrap {
+  max-height: calc(100vh - 510px);
+}
 @media (max-height: 820px) {
   .sp-page #package-body .table-wrap { max-height: calc(100vh - 380px); }
+  .sp-page .sp-card:has(.batch-bar:not([hidden])) #package-body .table-wrap { max-height: calc(100vh - 420px); }
+}
+.sp-page .batch-bar .btn.sm.primary { background: #2f9e77; border-color: #2f9e77; color: #fff; font-weight: 600; }
+.sp-page .batch-bar .btn.sm.primary:hover { background: #288a67; border-color: #288a67; color: #fff; }
+.sp-page .sp-card-top #package-count { color: var(--sp-ink-2); font-weight: 600; }
+.sp-page #package-table .package-select,
+.sp-page #package-table #package-select-all {
+  width: 14px; height: 14px; min-height: 14px; max-height: 14px; margin: 0;
+  accent-color: var(--sp-brand); vertical-align: -2px;
 }
 .sp-page #package-table.metric-table { table-layout: fixed; }
 .sp-page #package-table.metric-table td {
