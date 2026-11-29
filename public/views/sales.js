@@ -2001,11 +2001,12 @@ async function loadSaleTimeline(root) {
   }
 }
 
-function bindSaleDetailTabs() {
-  const root = document.querySelector('.modal.drawer');
-  if (!root) return;
+function bindSaleDetailTabs(root = null) {
+  // 详情现在有两种形态：老的抽屉（.modal.drawer）和整页（.sp-detail-card）
+  const scope = root || document.querySelector('.modal.drawer') || document.querySelector('.sp-detail-card');
+  if (!scope) return;
   const setGroup = (selector, group) => {
-    const el = root.querySelector(selector);
+    const el = scope.querySelector(selector);
     if (el) el.dataset.detailGroup = group;
   };
   setGroup('#sale-detail-info', 'overview');
@@ -2016,21 +2017,20 @@ function bindSaleDetailTabs() {
   setGroup('#sale-detail-edit', 'edit');
   setGroup('.document-preview', 'overview');
   setGroup('.audit-mini', 'log');
-  const buttons = [...root.querySelectorAll('[data-detail-tab]')];
+  const buttons = [...scope.querySelectorAll('[data-detail-tab]')];
   const show = (key) => {
-    root.querySelectorAll('[data-detail-group]').forEach((el) => { el.hidden = el.dataset.detailGroup !== key; });
+    scope.querySelectorAll('[data-detail-group]').forEach((el) => { el.hidden = el.dataset.detailGroup !== key; });
     buttons.forEach((b) => b.classList.toggle('active', b.dataset.detailTab === key));
-    root.querySelector('.modal-body')?.scrollTo({ top: 0 });
-    if (key === 'log') loadSaleTimeline(root);
+    (scope.querySelector('.modal-body') || scope.querySelector('.sp-detail-body'))?.scrollTo({ top: 0 });
+    if (key === 'log') loadSaleTimeline(scope);
   };
   buttons.forEach((b) => b.addEventListener('click', () => show(b.dataset.detailTab)));
   show('overview');
 }
 
-export async function openSaleDetail(id) {
-  // 按需取单据：loadSaleDoc 会顺带把关联的采购/包裹/退货/锁价/退款并进 state，详情里仍可照旧 find
-  const sale = await loadSaleDoc(id);
-  if (!sale) { toast('销售单不存在或已被删除', 'warn'); return; }
+/** 销售单详情的全部内容（同步构建）：抽屉和整页共用同一份 */
+function saleDetailParts(sale) {
+  const id = sale.id;
   const pay = paymentStatus(sale.totalAmount, sale.received, sale.returnedAmount, sale.status);
   const linkedPurchases = (store.state.purchases || []).filter((p) => p.salesId === id);
   const locks = (store.state.priceLocks || []).filter((l) => l.salesOrderId === id);
@@ -2051,12 +2051,9 @@ export async function openSaleDetail(id) {
     if (status === 'shipped' && sale.status === 'returned') return `<button class="btn" data-action="sale-status" data-id="${esc(id)}" data-status="shipped" type="button">${icon('rotate')} 撤销退货</button>`;
     return `<button class="btn ${status === 'processing' ? 'primary' : ''}" data-action="sale-status" data-id="${esc(id)}" data-status="${status}" type="button">${icon('arrowRight')} ${status === 'processing' ? '确认订单' : `转为${label}`}</button>`;
   }).join('');
-  openModal({
+  return {
     title: '销售单详情',
-    drawer: true,
-    onOpen: () => bindSaleDetailTabs(),
     subtitle: `${sale.no} · ${sale.date}`,
-    size: 'xl',
     body: `<div class="detail-topline">
       <div class="detail-pill"><span>订单状态</span>${statusBadge('sale', sale.status)}${sale.status === 'partial' ? (() => { const total = Number(sale.totalQty) || (sale.lines || []).reduce((sum, l) => sum + Number(l.qty || 0), 0); const remain = (sale.lines || []).reduce((sum, l) => sum + Number(l.remainingQty || 0), 0); return `<span class="muted"> · 已发 ${qty(Math.max(0, total - remain))}/${qty(total)}</span>`; })() : ''}</div>
       ${sale.customerOrderNo ? `<div class="detail-pill"><span>客户单号</span><strong class="mono">${esc(sale.customerOrderNo)}</strong></div>` : ''}
@@ -2235,9 +2232,48 @@ export async function openSaleDetail(id) {
       <button class="btn" data-action="print-sale" data-id="${esc(id)}" type="button">${icon('printer')} 打印客户联</button>
       <button class="btn ghost" data-action="print-sale-internal" data-id="${esc(id)}" type="button">${icon('printer')} 内部联</button>
       ${nextButtons}`,
-  });
+  };
 }
 
+/** 打开销售单详情：走整页路由，不再从右侧滑出抽屉 */
+export async function openSaleDetail(id) {
+  const sale = await loadSaleDoc(id);
+  if (!sale) { toast('销售单不存在或已被删除', 'warn'); return; }
+  appHooks.navigate(`#/sales/view/${id}`, true);
+}
+
+/** 销售单详情整页（点单号 / 「查看」进来） */
+export function renderSaleDetail(route) {
+  const id = String(route.id || '');
+  const sale = (store.state.sales || []).find((s) => s.id === id);
+  if (!sale) {
+    setTimeout(async () => {
+      const doc = await loadSaleDoc(id);
+      if (doc) appHooks.refresh();
+      else toast('销售单不存在或已被删除', 'warn');
+    }, 0);
+    return `<div class="section-stack sp-page"><div class="card"><div class="card-body">正在加载销售单…</div></div></div>`;
+  }
+  const parts = saleDetailParts(sale);
+  // 页脚第一颗「关闭」在整页里换成「返回列表」
+  const footer = parts.footer.replace('<button class="btn" data-action="close-modal" type="button">关闭</button>', '<button class="btn" data-nav="#/sales" type="button">返回列表</button>');
+  setTimeout(() => bindSaleDetailTabs(), 0);
+  return `<div class="section-stack sp-page sp-detail">
+    <div class="sp-head">
+      <div class="sp-head-text">
+        <h2>${esc(sale.no)} ${statusBadge('sale', sale.status)}</h2>
+        <p>${esc(sale.customerName || '—')} · ${esc(sale.date)} · 制单 ${esc(sale.createdByName || '—')}</p>
+      </div>
+      <div class="sp-head-actions">
+        <button class="btn ghost" data-nav="#/sales" type="button">返回列表</button>
+      </div>
+    </div>
+    <div class="sp-card sp-detail-card">
+      <div class="sp-detail-body">${parts.body}</div>
+      <div class="sp-detail-foot">${footer}</div>
+    </div>
+  </div>`;
+}
 async function openSaleStatus(id, status) {
   const sale = await loadSaleDoc(id);
   if (!sale) { toast('销售单不存在或已被删除', 'warn'); return; }

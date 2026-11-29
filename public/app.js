@@ -4,7 +4,7 @@ import {
   appHooks, closeModal, closeTopWindow, dispatchAction, dispatchForm, esc, icon, modalOpen, money, openModal, openWindow, registerActions, toast,
 } from './ui.js';
 import { renderDashboard } from './views/dashboard.js';
-import { applySaleFilters, renderSales, renderSaleForm } from './views/sales.js';
+import { applySaleFilters, renderSales, renderSaleForm, renderSaleDetail } from './views/sales.js';
 import { renderPurchases, renderPurchaseForm, applyPurchaseFilters } from './views/purchases.js';
 import { renderPurchaseReturns, setPurchaseReturnStatus } from './views/purchase-returns.js';
 import { renderNotifications } from './views/notifications.js';
@@ -196,6 +196,10 @@ function tabTitleOf(route) {
     const sale = store.state.sales.find((s) => s.id === route.id);
     return `编辑 ${sale?.no || '销售单'}`;
   }
+  if (route.name === 'sales' && route.sub === 'view') {
+    const sale = (store.state.sales || []).find((s) => s.id === route.id);
+    return sale?.no || '销售单详情';
+  }
   if (route.name === 'purchases' && route.sub === 'new') return '新建采购单';
   if (route.name === 'purchases' && route.sub === 'edit') {
     const po = store.state.purchases.find((p) => p.id === route.id);
@@ -282,7 +286,7 @@ function slimRouteGuard(route) {
       .catch((error) => { loadingPage = false; loadingScreen(`加载失败：${error.message}`); });
     return true;
   }
-  if ((route.name === 'sales' || route.name === 'purchases') && route.sub === 'edit' && route.id) {
+  if ((route.name === 'sales' || route.name === 'purchases') && ['edit', 'view'].includes(route.sub) && route.id) {
     const kind = route.name === 'sales' ? 'sales' : 'purchases';
     const cached = (store.state?.[kind] || []).some((x) => x.id === route.id);
     if (cached) return false;
@@ -485,6 +489,7 @@ function pendingPurchases() {
 function renderView(route) {
   switch (route.name) {
     case 'sales':
+      if (route.sub === 'view') return renderSaleDetail(route);
       return route.sub === 'new' || route.sub === 'edit' ? renderSaleForm(route) : renderSales();
     case 'packages': return renderPackages();
     case 'reconciliation': return renderReconciliation();

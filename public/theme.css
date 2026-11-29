@@ -599,3 +599,31 @@ body.sp-cell-dragging .sp-page #sale-table tbody td { cursor: cell; }
 @media (max-width: 900px) {
   .topnav .nav-brand .brand-name { display: none; }
 }
+/* ---------- 销售单详情（整页，不再是抽屉） ---------- */
+.sp-page.sp-detail { gap: 10px; }
+.sp-page .sp-detail-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-r);
+  overflow: hidden;
+}
+.sp-page .sp-detail-body {
+  padding: 14px 18px 6px;
+  overflow: auto;
+  max-height: calc(100vh - 300px);
+}
+.sp-page .sp-detail-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 10px 18px;
+  border-top: 1px solid var(--sp-line);
+  background: var(--sp-surface-2);
+}
+.sp-page .sp-detail-foot .btn { height: 30px; }
+.sp-page .sp-detail-body .detail-tabs { position: sticky; top: 0; z-index: 2; background: var(--sp-surface); }
+.sp-page .sp-detail-body .detail-topline { margin-bottom: 10px; }
