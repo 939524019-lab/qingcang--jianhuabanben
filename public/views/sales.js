@@ -3,6 +3,7 @@ import {
 } from '../shared/domain.mjs';
 import { store } from '../store.js';
 import { openCustomerForm } from './master.js';
+import { docPageHTML } from '../doc-page.js';
 import { printSale, printSalesBatch, saleDocumentHTML } from '../print.js';
 import {
   appHooks, closeModal, confirmDialog, emptyState, esc, formValues, icon, money, openModal,
@@ -1302,12 +1303,12 @@ export function renderSaleForm(route) {
   const currentCustomerBalance = store.balanceOf(sale?.customerId || '') ?? customerBalance(store.state, sale?.customerId || '');
   const balanceAfter = Math.round((currentCustomerBalance - initialAmount) * 100) / 100;
   setTimeout(initSaleDraft, 0);
-  return `<form id="sale-form" data-form="sale" data-id="${sale?.id || ''}" data-expected-at="${sale?.updatedAt || ''}" class="order-layout" autocomplete="off">
+  const formHTML = `<form id="sale-form" data-form="sale" data-id="${sale?.id || ''}" data-expected-at="${sale?.updatedAt || ''}" class="order-layout" autocomplete="off">
     <div id="sale-draft-slot" class="span-all"></div>
     ${sale && sale.createdBy && store.user?.id && sale.createdBy !== store.user.id ? `<div class="banner warn" style="margin-bottom:10px">${icon('help')}<div>该单由 <strong>${esc(sale.createdByName || '其他成员')}</strong> 创建，你正在修改他人单据，保存后会记录本次修改人。</div></div>` : ''}
     <div class="order-main">
       <section class="card">
-        <div class="card-head"><div><h3 class="card-title">${isEdit ? '编辑销售单' : '新建销售单'}</h3><p class="card-sub">先记录客户需求，再去采购；系统不要求现货库存</p></div><span class="badge ${sale ? SALE_STATUS[sale.status]?.tone : 'amber'}">${sale ? statusLabel('sale', sale.status) : '待确认'}</span></div>
+        <div class="card-head"><div><h3 class="card-title">基本信息</h3><p class="card-sub">先记录客户需求，再去采购；系统不要求现货库存</p></div></div>
         <div class="card-body">
           <div class="doc-meta">
             <div class="field"><label>单据编号</label><input value="${esc(no)}" readonly /></div>
@@ -1373,13 +1374,25 @@ export function renderSaleForm(route) {
           <div class="summary-note">保存后自动进入「待确认」。可在详情里更新采购、发货和收款状态。</div>
         </div>
         <div class="summary-foot">
-          <button class="btn primary lg block" data-action="save-sale" data-print="0" type="button">${icon('check')} ${isEdit ? '保存修改' : '保存销售单'}</button>
-          <button class="btn block" data-action="save-sale" data-print="1" type="button">${icon('printer')} 保存并打印</button>
-          <button class="btn ghost block" data-nav="#/sales" type="button">取消</button>
+          <div class="summary-note" style="text-align:center">保存后自动进入「待确认」</div>
         </div>
       </section>
     </aside>
   </form>`;
+  // 统一单据页模板：页头 + 正文 + 底部操作条（和销售单详情同一套骨架）
+  return docPageHTML({
+    title: isEdit ? `编辑 ${sale?.no || '销售单'}` : '新建销售单',
+    badge: `<span class="badge ${sale ? SALE_STATUS[sale.status]?.tone : 'amber'}">${sale ? statusLabel('sale', sale.status) : '待确认'}</span>`,
+    subtitle: `${esc(selectedCustomerLabel || '未选客户')} · ${esc(formDate)} · 制单 ${esc(store.user?.name || '—')}`,
+    backHref: '#/sales',
+    body: formHTML,
+    footer: `<button class="btn ghost" data-nav="#/sales" type="button">取消</button>
+      <span class="sp-doc-foot-spacer"></span>
+      <button class="btn" data-action="save-sale" data-print="1" type="button">${icon('printer')} 保存并打印</button>
+      <button class="btn primary" data-action="save-sale" data-print="0" type="button">${icon('check')} ${isEdit ? '保存修改' : '保存销售单'}</button>`,
+    className: 'sp-doc-form',
+    scrollBody: false,
+  });
 }
 
 function saleLineHTML(line, index) {
@@ -1572,7 +1585,7 @@ async function saveSale(print, override = {}) {
   const id = form.dataset.id;
   // 精简模式下 state.sales 只是按需取回的缓存；新建后 delta 会把新单并进来，这里只用它找新单 id
   const before = new Set((store.state.sales || []).map((s) => s.id));
-  const buttons = [...form.querySelectorAll('[data-action="save-sale"]')];
+  const buttons = [...document.querySelectorAll('[data-action="save-sale"]')];
   buttons.forEach((b) => { b.disabled = true; });
   try {
     await store.action(id ? 'sale.update' : 'sale.create', id ? { id, input } : { input });
@@ -2256,23 +2269,18 @@ export function renderSaleDetail(route) {
   }
   const parts = saleDetailParts(sale);
   // 页脚第一颗「关闭」在整页里换成「返回列表」
-  const footer = parts.footer.replace('<button class="btn" data-action="close-modal" type="button">关闭</button>', '<button class="btn" data-nav="#/sales" type="button">返回列表</button>');
+  const footer = parts.footer.replace('<button class="btn" data-action="close-modal" type="button">关闭</button>', '<button class="btn ghost" data-nav="#/sales" type="button">返回列表</button>');
   setTimeout(() => bindSaleDetailTabs(), 0);
-  return `<div class="section-stack sp-page sp-detail">
-    <div class="sp-head">
-      <div class="sp-head-text">
-        <h2>${esc(sale.no)} ${statusBadge('sale', sale.status)}</h2>
-        <p>${esc(sale.customerName || '—')} · ${esc(sale.date)} · 制单 ${esc(sale.createdByName || '—')}</p>
-      </div>
-      <div class="sp-head-actions">
-        <button class="btn ghost" data-nav="#/sales" type="button">返回列表</button>
-      </div>
-    </div>
-    <div class="sp-card sp-detail-card">
-      <div class="sp-detail-body">${parts.body}</div>
-      <div class="sp-detail-foot">${footer}</div>
-    </div>
-  </div>`;
+  // 统一单据页模板：页头 + 信息条 + 页签 + 正文 + 底部操作条
+  return docPageHTML({
+    title: esc(sale.no),
+    badge: statusBadge('sale', sale.status),
+    subtitle: `${esc(sale.customerName || '—')} · ${esc(sale.date)} · 制单 ${esc(sale.createdByName || '—')}`,
+    backHref: '#/sales',
+    body: parts.body,
+    footer,
+    className: 'sp-detail',
+  });
 }
 async function openSaleStatus(id, status) {
   const sale = await loadSaleDoc(id);
