@@ -1081,7 +1081,7 @@ function purchaseDetailParts(po, risk = null) {
     </div>` : ''}
     <div class="audit-mini">最近更新：${esc(po.updatedByName || po.createdByName || '')} · ${esc(dateTime(po.updatedAt))}</div>
     </div>`,
-    footer: `<button class="btn" data-action="close-modal" type="button">关闭</button>
+    footer: `${['received', 'ordered', 'cancelled'].includes(po.status) ? `<button class="btn" data-action="purchase-reopen" data-id="${esc(po.id)}" data-to="${po.status === 'received' ? 'ordered' : 'pending'}" type="button">↩ 回退到「${po.status === 'received' ? '供应商已发' : '待下单'}」</button>` : ''}<button class="btn" data-action="close-modal" type="button">关闭</button>
       ${po.auditStatus === 'pending' && store.user?.role === 'admin' ? `<button class="btn" data-action="purchase-audit" data-id="${esc(id)}" type="button">审核通过</button>` : ''}
       ${store.user?.role !== 'readonly' && po.status !== 'cancelled' ? `<button class="btn" data-action="purchase-price" data-id="${esc(id)}" type="button">${icon('edit')} 更正价</button>` : ''}
       ${['pending', 'ordered'].includes(po.status) ? `<button class="btn" data-action="edit-purchase" data-id="${esc(id)}" type="button">${icon('edit')} 编辑</button>` : ''}
@@ -1646,6 +1646,23 @@ registerActions({
     } finally {
       el.disabled = false;
     }
+  },
+  'purchase-reopen': (el) => {
+    const to = el.dataset.to === 'ordered' ? '供应商已发' : '待下单';
+    confirmDialog({
+      title: '回退采购单状态',
+      message: `这张采购单会回退到「${to}」。\n回退只用于纠错，会记入时间线；如果货已经收到要退给供应商，请走「采购退货」。`,
+      confirmText: '确认回退',
+      onConfirm: async () => {
+        try {
+          await store.action('purchase.reopen', { id: el.dataset.id });
+          toast('已回退', 'success');
+          appHooks.refresh();
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+      },
+    });
   },
   'purchase-status': (el) => openPurchaseStatus(el.dataset.id, el.dataset.status),
   'purchase-return': (el) => openPurchaseReturn(el.dataset.id),
