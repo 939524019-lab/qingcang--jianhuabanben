@@ -1,0 +1,15 @@
+services:
+  giftbox:
+    build: .
+    container_name: qingcang-giftbox
+    restart: unless-stopped
+    ports:
+      - "4173:4173"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4173
+      DATA_DIR: /data
+      # 如果通过 HTTPS 反向代理访问，取消下面一行注释
+      # COOKIE_SECURE: "1"
+    volumes:
+      - ./data:/data

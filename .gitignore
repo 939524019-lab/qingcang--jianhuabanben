@@ -1,0 +1,8 @@
+node_modules/
+data/
+data-*/
+tmp-*
+.edge-*/
+_*.png
+_*.pdf
+*.log

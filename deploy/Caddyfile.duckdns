@@ -1,0 +1,24 @@
+# 没有域名但想要 HTTPS：用 DuckDNS 的免费二级域名 + Caddy 自动申请证书
+#
+# 步骤：
+#   1) 打开 https://www.duckdns.org/ ，用 GitHub / Google 登录（免费，不用买域名）
+#   2) 新建一个子域名，例如 qingcang → 你会得到 qingcang.duckdns.org
+#   3) 在同一页面把 current ip 填成你的服务器公网 IP，点 update ip
+#   4) 把下面第 1 行的 qingcang.duckdns.org 换成你的子域名
+#   5) 用默认的 deploy/docker-compose.yml 启动（里面 COOKIE_SECURE=1，HTTPS 下正好）
+#        docker compose -f deploy/docker-compose.yml up -d --build
+#
+# 适用范围：
+#   - 香港 / 海外服务器：直接可用，几分钟拿到 Let's Encrypt 证书。
+#   - 中国内地服务器：未备案的域名在 80/443 会被拦，证书签不下来，只能走 IP + 非标端口
+#     （见 deploy/docker-compose.ip.yml）或 Tailscale（见 deploy/docker-compose.tailscale.yml）。
+#
+# 免费二级域名的缺点：不好记、随时可能被别人认为是临时地址；长期还是建议买个几十块的正式域名。
+
+qingcang.duckdns.org {
+    encode zstd gzip
+    reverse_proxy app:4173 {
+        # 保留原始 Host，供系统的同源校验使用
+        header_up Host {host}
+    }
+}

@@ -1,0 +1,36 @@
+# 没有域名、直接用「公网 IP + 端口」访问的 compose（v2.76.1）
+#
+# 适用：只想先用起来，不买域名、不做 HTTPS。
+#   docker compose -f deploy/docker-compose.ip.yml up -d --build
+#   然后访问 http://服务器公网IP:8080
+#
+# 注意：
+# 1) 没有 HTTPS，所以 COOKIE_SECURE 必须是 "0"，否则浏览器不存登录 Cookie，登录会一直跳回登录页。
+# 2) 8080 是故意选的非标端口：内地机房 80/443 对未备案域名/裸 IP 常被限制，非标端口一般可用。
+# 3) 明文传输密码，务必在腾讯云「防火墙」里把来源 IP 限制成你们三个人的宽带出口 IP；
+#    或者改用 Tailscale（见 deploy/docker-compose.tailscale.yml）。
+
+name: qingcang-giftbox
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: qingcang-giftbox-app
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4173
+      DATA_DIR: /data
+      COOKIE_SECURE: "0"
+    volumes:
+      - ../data:/data
+    ports:
+      - "8080:4173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

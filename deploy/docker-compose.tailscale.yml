@@ -1,0 +1,38 @@
+# 没有域名 + 不想把服务暴露到公网：用 Tailscale 组网
+#
+# 做法：
+#   1) 服务器装 Tailscale 并登录：curl -fsSL https://tailscale.com/install.sh | sh && tailscale up
+#   2) 三个同事的电脑/手机也装 Tailscale，加入同一个 tailnet
+#   3) docker compose -f deploy/docker-compose.tailscale.yml up -d --build
+#   4) 打开 http://服务器的Tailscale-IP:4173（100.x.y.z，在服务器上 `tailscale ip -4` 能看到）
+#
+# 关键点：
+# - 腾讯云「防火墙」里不要放行 4173；Tailscale 流量走自己的加密隧道（UDP 41641），
+#   不经过公网 4173，所以外网扫不到。
+# - 隧道本身是 WireGuard 加密的，但应用还是 HTTP，所以 COOKIE_SECURE 仍要设 "0"。
+# - 缺点：每个同事都要装 Tailscale 并登录；优点：不用域名、不用备案、不用开公网端口。
+
+name: qingcang-giftbox
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: qingcang-giftbox-app
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4173
+      DATA_DIR: /data
+      COOKIE_SECURE: "0"
+    volumes:
+      - ../data:/data
+    ports:
+      - "4173:4173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

@@ -1,0 +1,47 @@
+# systemd 服务：轻仓礼盒（不用 Docker 的部署方式）
+#
+# 安装步骤（Ubuntu 22.04 / 24.04）：
+#   1) 装 Node 20
+#        curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+#        apt install -y nodejs
+#   2) 把发布包解压到 /opt/qingcang-app（代码目录，以后更新只动这里）
+#        mkdir -p /opt/qingcang-app && cd /opt/qingcang-app
+#        unzip 轻仓礼盒-团队协作版-vX.zip && mv 轻仓礼盒-团队协作版-vX/* . && rmdir 轻仓礼盒-团队协作版-vX
+#        npm install --omit=dev --no-audit --no-fund
+#   3) 数据目录（代码目录之外，更新代码不会碰到）
+#        mkdir -p /srv/qingcang-data
+#        unzip -o deploy-云端初始数据-20261125.zip -d /srv/qingcang-data-parent   # 或者直接放 db.json 进去
+#        # 目标：/srv/qingcang-data/db.json
+#   4) 安装本服务
+#        cp deploy/systemd/qingcang.service /etc/systemd/system/
+#        mkdir -p /var/log && touch /var/log/qingcang.log /var/log/qingcang.err.log
+#        chown -R www-data:www-data /srv/qingcang-data /var/log/qingcang*.log /opt/qingcang-app
+#        systemctl daemon-reload && systemctl enable --now qingcang
+#   5) 检查
+#        curl -s http://127.0.0.1:4173/api/health
+#
+# 以后更新代码：只要替换 /opt/qingcang-app 里的文件 + systemctl restart qingcang（约 2 秒）。
+# 注意：HTTPS 时把 COOKIE_SECURE 改成 1；用 IP 明文访问时保持 0。
+
+[Unit]
+Description=Qingcang Giftbox (轻仓礼盒)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/qingcang-app
+Environment=HOST=0.0.0.0
+Environment=PORT=4173
+Environment=DATA_DIR=/srv/qingcang-data
+Environment=COOKIE_SECURE=0
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+StandardOutput=append:/var/log/qingcang.log
+StandardError=append:/var/log/qingcang.err.log
+
+[Install]
+WantedBy=multi-user.target

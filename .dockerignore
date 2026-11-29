@@ -1,0 +1,8 @@
+data/
+data-*/
+tmp-*
+.edge-*/
+_*
+node_modules/
+docs/
+*.log

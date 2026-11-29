@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>订单查询 · 轻仓礼盒</title>
+  <link rel="stylesheet" href="/h5.css" />
+</head>
+<body>
+  <main class="h5-shell">
+    <header class="h5-head">
+      <div class="h5-mark">礼</div>
+      <div><h1>订单查询</h1><p>输入销售单号或订单组号 + 手机后四位</p></div>
+    </header>
+    <div class="h5-share-hint" id="h5-share-hint" hidden>正在通过分享链接查看订单…</div>
+    <form id="h5-form" class="h5-form">
+      <label>销售单号 / 订单组号<input id="h5-no" autocomplete="off" placeholder="例如 XS20261124-001 或 DD20261124-001" required /></label>
+      <label>手机后四位<input id="h5-last4" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="例如 1111" required /></label>
+      <button type="submit">查询订单</button>
+      <div class="h5-error" id="h5-error" hidden></div>
+    </form>
+    <section id="h5-result" hidden></section>
+    <footer class="h5-foot">只读查询 · 不显示成本/利润 · 完整手机号已隐藏</footer>
+  </main>
+  <script type="module" src="/h5.js"></script>
+</body>
+</html>

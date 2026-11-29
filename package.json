@@ -1,0 +1,22 @@
+{
+  "name": "qingcang-giftbox",
+  "version": "2.99.1-simp.1",
+  "private": true,
+  "type": "module",
+  "description": "轻仓礼盒 - 三人异地协作的礼盒销售、采购、收款系统",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/domain.test.mjs && node tests/excel.test.mjs",
+    "test:excel-api": "node scripts/excel-api-test.mjs",
+    "test:xlsx-ui": "node scripts/xlsx-ui-test.mjs",
+    "test:api": "node scripts/api-test.mjs",
+    "test:ui": "node scripts/ui-smoke.mjs",
+    "seed": "node scripts/seed-demo.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}

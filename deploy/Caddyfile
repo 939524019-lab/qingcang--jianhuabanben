@@ -1,0 +1,11 @@
+# 把 gift.example.com 换成你自己的域名
+# 域名 A 记录需要指向云服务器公网 IP
+# Caddy 会自动申请和续期 HTTPS 证书
+
+gift.example.com {
+    encode zstd gzip
+    reverse_proxy app:4173 {
+        # 保留原始 Host，供系统的同源校验使用
+        header_up Host {host}
+    }
+}
