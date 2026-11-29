@@ -140,3 +140,68 @@ export function diffPurchaseAgainstSale(state, saleId) {
     },
   };
 }
+
+/**
+ * 把差异应用到采购单上（只应用 selected 里的；不传则应用全部可改差异）。
+ * selected 的元素是 `${purchaseId}:${type}:${key}`。
+ * 返回新 state（不改入参），applied 为实际应用的条数。
+ */
+export function applyPurchaseSaleSync(state, saleId, selected, actor) {
+  const diff = diffPurchaseAgainstSale(state, saleId);
+  const next = JSON.parse(JSON.stringify(state));
+  const pick = Array.isArray(selected) && selected.length ? new Set(selected) : null;
+  const keyOf = (l) => l.productId || l.code || l.name || '';
+  let applied = 0;
+  const touched = [];
+
+  for (const group of diff.groups) {
+    const po = (next.purchases || []).find((p) => p.id === group.purchaseId);
+    if (!po) continue;
+    let changed = false;
+
+    for (const item of group.items) {
+      const id = `${group.purchaseId}:${item.type}:${item.key}`;
+      if (pick && !pick.has(id)) continue;
+      const lines = po.lines || (po.lines = []);
+      const idx = lines.findIndex((l) => keyOf(l) === item.key);
+
+      if (item.type === 'qty' && idx >= 0) {
+        lines[idx].qty = item.to;
+        lines[idx].amount = round2(item.to * purchaseCost(lines[idx]));
+      } else if (item.type === 'add' && idx < 0) {
+        lines.push({
+          productId: item.key,
+          name: item.name || '',
+          code: item.code || '',
+          qty: item.to,
+          cost: num(item.cost, 0),
+          amount: round2(num(item.to, 0) * num(item.cost, 0)),
+        });
+      } else if (item.type === 'remove' && idx >= 0) {
+        lines.splice(idx, 1);
+      } else {
+        continue;
+      }
+      applied += 1;
+      changed = true;
+    }
+
+    if (!changed) continue;
+    po.goodsAmount = round2((po.lines || []).reduce((sum, l) => sum + num(l.amount, 0), 0));
+    po.totalQty = (po.lines || []).reduce((sum, l) => sum + num(l.qty, 0), 0);
+    po.totalAmount = round2(po.goodsAmount + num(po.freight, 0));
+    po.updatedAt = new Date().toISOString();
+    po.syncedFromSaleAt = po.updatedAt;
+    po.syncLog = [...(po.syncLog || []), {
+      at: po.updatedAt,
+      by: actor?.name || actor?.id || '',
+      saleNo: diff.saleNo,
+      applied: 
+        0,
+    }];
+    po.syncLog[po.syncLog.length - 1].applied = applied;
+    touched.push({ id: po.id, no: po.no });
+  }
+
+  return { ok: applied > 0, state: next, applied, purchases: touched, saleNo: diff.saleNo };
+}

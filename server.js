@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { applyPurchaseSaleSync } from './shared/purchase-sync.mjs';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
@@ -762,6 +763,7 @@ const BUSINESS_ACTIONS = {
   'purchase.freight': (state, payload, actor) => updatePurchaseFreight(state, payload.id, payload.input || {}, actor),
   'purchase.status': (state, payload, actor) => changePurchaseStatus(state, payload.id, payload.status, actor, payload.extra || {}, payload.options || {}),
   'purchase.reopen': (state, payload, actor) => reopenPurchase(state, payload.id, actor, payload.reason || ''),
+  'purchase.syncFromSale': (state, payload, actor) => applyPurchaseSaleSync(state, payload.saleId, payload.selected, actor),
   'purchase.batchStatus': (state, payload, actor) => batchChangePurchaseStatus(state, payload.ids || [], payload.status, actor, payload.extra || {}),
   'purchase.payment': (state, payload, actor) => addPurchasePayment(state, payload.id, {
     amount: payload.amount,
