@@ -981,6 +981,11 @@ function bindPurchaseDetailTabs() {
 /** 采购单详情的全部内容（同步构建）：抽屉和整页共用同一份 */
 function purchaseDetailParts(po, risk = null) {
   const id = po.id;
+  // 优先用采购单上快照的风险（生成时就算好），没有再退回外部传入的异步结果
+  const riskText = risk?.text
+    || (po.riskBelowCost
+      ? `关联订单 ${po.salesNo || ''} 的售价低于成本${Number(po.riskProfit) < -0.005 ? `，整单毛利 ${money(po.riskProfit)}` : ''}`
+      : (Number(po.riskProfit || 0) < -0.005 ? `关联订单 ${po.salesNo || ''} 整单毛利 ${money(po.riskProfit)}` : ''));
   const pay = purchasePaymentStatus(po.totalAmount, po.paid);
   const customer = purchaseCustomer(po);
   const balance = purchaseBalance(po);
@@ -1012,7 +1017,7 @@ function purchaseDetailParts(po, risk = null) {
       <button data-purchase-tab="log" type="button">日志</button>
     </div>
     <div data-purchase-group="overview">
-    ${risk ? `<div class="banner danger" style="margin:10px 0"><div><strong>负毛利提醒：</strong>${esc(risk.text)}。请先核对销售单价，再决定是否付款。</div></div>` : ''}
+    ${riskText ? `<div class="banner danger" style="margin:10px 0"><div><strong>负毛利提醒：</strong>${esc(riskText)}。请先核对销售单价，再决定是否付款。</div></div>` : ''}
     ${po.auditStatus === 'pending' ? `<div class="banner danger" style="margin:10px 0"><div><strong>待审核：</strong>${esc((po.auditReasons || []).join('；'))}<br/>采购单可以继续付款，但建议先确认价格。</div>
       ${store.user?.role === 'admin' ? `<button class="btn sm" data-action="purchase-audit" data-id="${esc(id)}" type="button">审核通过</button>` : ''}
     </div>` : ''}
