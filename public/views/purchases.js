@@ -6,6 +6,7 @@ import {
   appHooks, closeModal, confirmDialog, emptyState, esc, formValues, icon, money, openModal,
   paymentBadge, qty, registerActions, registerForms, setFormError, showUndoBar, statusBadge, statusLabel, toast, dateTime, today,
 } from '../ui.js';
+import { docPageHTML } from '../doc-page.js';
 import {
   filterBarHTML, getFilterState, renderChips, resetFilters, setFilter,
 } from '../filters.js';
@@ -520,7 +521,7 @@ export function renderPurchaseForm(route) {
     ${po && Number(po.paid) > 0 ? `<div class="banner warn" style="margin-bottom:10px">${icon('help')}<div>该采购单已付款 <strong>${money(po.paid)}</strong> 元；改价后采购金额低于已付款会被拒绝，请先处理付款。</div></div>` : ''}
     <div class="order-main">
       <section class="card">
-        <div class="card-head"><div><h3 class="card-title">${isEdit ? '编辑采购单' : '新建采购单'}</h3><p class="card-sub">向供应商下单，记录采购成本和物流，不进入自有仓库</p></div><span class="badge ${po ? PURCHASE_STATUS[po.status]?.tone : 'amber'}">${po ? statusLabel('purchase', po.status) : '待下单'}</span></div>
+        <div class="card-head"><div><h3 class="card-title">基本信息</h3><p class="card-sub">向供应商下单，记录采购成本和物流，不进入自有仓库</p></div></div>
         <div class="card-body"><div class="doc-meta">
           <div class="field"><label>采购单号</label><input value="${esc(po?.no || '保存后自动生成')}" readonly /></div>
           <div class="field"><label>下单日期</label><input type="date" id="purchase-date" value="${esc(po?.date || today())}" /></div>
@@ -562,13 +563,25 @@ export function renderPurchaseForm(route) {
           <div class="summary-row"><span>待付款</span><strong id="purchase-sum-unpaid">${money(initialAmount - initialPaid)}</strong></div>`}
           <div class="summary-note">保存后自动进入「待下单」。下单、供应商发货、到货都可以在详情里更新。</div>
         </div>
-        <div class="summary-foot"><button class="btn primary lg block" data-action="save-purchase" type="button">${icon('check')} ${isEdit ? '保存修改' : '保存采购单'}</button><button class="btn block" data-action="save-purchase-print" type="button">${icon('printer')} 保存并打印</button><button class="btn ghost block" data-nav="#/purchases" type="button">取消</button></div>
       </section>
     </aside>
   </form>`;
   // v2.91：slim 下不再用整库 sales 渲染下拉，渲染完再异步补「最近 200 张」的选项，不阻塞首屏
   if (store.slim) setTimeout(loadPurchaseSaleOptions, 0);
-  return html;
+  // 统一单据页模板：页头 + 正文 + 底部操作条（和销售单新建页同一套骨架）
+  return docPageHTML({
+    title: isEdit ? `编辑 ${po?.no || '采购单'}` : '新建采购单',
+    badge: `<span class="badge ${po ? PURCHASE_STATUS[po.status]?.tone : 'amber'}">${po ? statusLabel('purchase', po.status) : '待下单'}</span>`,
+    subtitle: `${esc(po?.supplierName || linkedSale?.supplierName || '未选供应商')} · ${esc(po?.date || today())} · 制单 ${esc(store.user?.name || '—')}`,
+    backHref: '#/purchases',
+    body: html,
+    footer: `<button class="btn ghost" data-nav="#/purchases" type="button">取消</button>
+      <span class="sp-doc-foot-spacer"></span>
+      <button class="btn" data-action="save-purchase-print" type="button">${icon('printer')} 保存并打印</button>
+      <button class="btn primary" data-action="save-purchase" type="button">${icon('check')} ${isEdit ? '保存修改' : '保存采购单'}</button>`,
+    className: 'sp-doc-form',
+    scrollBody: false,
+  });
 }
 
 /**

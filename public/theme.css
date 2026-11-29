@@ -678,7 +678,7 @@ body.sp-cell-dragging .sp-page .sp-table tbody td { cursor: cell; }
 .sp-page .sp-doc-body.has-side { grid-template-columns: minmax(0, 1fr) 320px; }
 .sp-page .sp-doc-main { min-width: 0; }
 .sp-page .sp-doc-side { min-width: 0; }
-.sp-page.sp-doc-form .sp-doc-body { padding: 0 0 76px; overflow: visible; max-height: none; }
+.sp-page.sp-doc-form .sp-doc-body { padding: 0 0 24px; overflow: visible; max-height: none; }
 
 .sp-page .sp-doc-foot {
   display: flex;
