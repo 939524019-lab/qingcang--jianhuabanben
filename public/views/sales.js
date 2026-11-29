@@ -4,6 +4,7 @@ import {
 import { store } from '../store.js';
 import { openCustomerForm } from './master.js';
 import { docPageHTML, docStepperHTML, docKVHTML } from '../doc-page.js';
+import { parseTrackingText, assignTrackingToPackages } from '../../shared/logistics-match.mjs';
 import { printSale, printSalesBatch, saleDocumentHTML } from '../print.js';
 import {
   appHooks, closeModal, confirmDialog, emptyState, esc, formValues, icon, money, openModal,
@@ -2328,7 +2329,7 @@ async function openSaleBatchLogistics() {
   const docs = await store.docs('sales', ids);
   if (docs.length !== ids.length) { toast('部分单据已不存在，请刷新', 'warn'); return; }
   const list = [...docs].sort((a, b) => `${a.date}${a.no}`.localeCompare(`${b.date}${b.no}`));
-  const rows = list.map((s) => `<tr class="logi-row" data-id="${esc(s.id)}">
+  const rows = list.map((s) => `<tr class="logi-row" data-id="${esc(s.id)}" data-receiver="${esc(s.contact || '')}" data-phone="${esc(s.phone || '')}">
     <td class="code-text">${esc(s.no)}</td>
     <td>${esc(s.customerName)}</td>
     <td>${statusBadge('sale', s.status)}</td>
@@ -2342,7 +2343,7 @@ async function openSaleBatchLogistics() {
     body: `<form id="sale-batch-logistics" data-form="sale-batch-logistics">
       <div class="banner info">${icon('help')}<div>把微信群里的单号按行粘贴到下面，点「按行填入」会从上到下依次分配到勾选的单；系统会根据单号前缀自动识别快递公司（SF 顺丰、JD 京东、DB 德邦、YT 圆通、ZTO 中通、YD 韵达、JT 极兔、STO 申通、EMS 邮政）。</div></div>
       <div class="field"><label>粘贴物流单号（一行一个）</label><textarea id="logi-paste" rows="3" style="width:100%" placeholder="SF1234567890&#10;JD0012345678"></textarea></div>
-      <div class="btn-row" style="margin-bottom:8px"><button class="btn sm" type="button" data-action="distribute-logistics">按行填入</button><button class="btn sm ghost" type="button" data-action="clear-logistics">清空</button>
+      <div class="btn-row" style="margin-bottom:8px"><button class="btn sm primary" type="button" data-action="smart-distribute-logistics">✨ 智能匹配</button><button class="btn sm" type="button" data-action="distribute-logistics">按行填入</button><button class="btn sm ghost" type="button" data-action="clear-logistics">清空</button>
         <label class="check-inline" style="margin-left:auto;font-size:12px;color:var(--ink-soft)"><input type="checkbox" id="logi-mark-shipped" checked /> 保存后同时置为「已发货」</label></div>
       <div id="logi-map-summary" class="report-note" style="margin-bottom:6px"></div>
       <label class="check-inline" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:8px;color:var(--ink-soft)"><input type="checkbox" id="logi-map-confirm" /> 我已核对：每个单号对应的销售单是正确的</label>
@@ -3272,6 +3273,42 @@ registerActions({
   'sale-payment': (el) => openSalePayment(el.dataset.id),
   'sale-batch-payment': () => openSaleBatchPayment(),
   'sale-batch-logistics': () => openSaleBatchLogistics(),
+  'smart-distribute-logistics': () => {
+    const text = document.querySelector('#logi-paste')?.value || '';
+    const candidates = parseTrackingText(text);
+    if (!candidates.length) { toast('请先粘贴物流单号', 'warn'); return; }
+    const rows = [...document.querySelectorAll('#sale-batch-logistics .logi-row')];
+    const targets = rows.map((row) => ({
+      id: row.dataset.id,
+      receiver: row.dataset.receiver || '',
+      phone: row.dataset.phone || '',
+    }));
+    const result = assignTrackingToPackages(candidates, targets);
+    let filled = 0;
+    let skipped = 0;
+    for (const item of result.rows) {
+      if (item.status !== 'matched') { skipped += 1; continue; }
+      const row = rows.find((r) => r.dataset.id === item.packageId);
+      if (!row) { skipped += 1; continue; }
+      row.querySelector('.logi-tracking').value = item.no;
+      const companyInput = row.querySelector('.logi-company');
+      if (item.courier) {
+        companyInput.value = item.courier;
+        companyInput.placeholder = '快递公司';
+        row.classList.remove('logi-unknown');
+      } else if (item.no) {
+        companyInput.placeholder = '未识别，请手选';
+        row.classList.add('logi-unknown');
+      }
+      filled += 1;
+    }
+    renderLogisticsMapping();
+    if (skipped) {
+      toast(`按收件人/手机号匹配上 ${filled} 行；${skipped} 个单号对不上（或只有单号），请用「按行填入」或手动指定`, 'warn', 8000);
+    } else {
+      toast(`已自动匹配 ${filled} 行，请核对后保存`, 'success', 4000);
+    }
+  },
   'distribute-logistics': () => {
     const lines = (document.querySelector('#logi-paste')?.value || '')
       .split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
