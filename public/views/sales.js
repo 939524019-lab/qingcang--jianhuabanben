@@ -3,7 +3,7 @@ import {
 } from '../shared/domain.mjs';
 import { store } from '../store.js';
 import { openCustomerForm } from './master.js';
-import { docPageHTML } from '../doc-page.js';
+import { docPageHTML, docStepperHTML, docKVHTML } from '../doc-page.js';
 import { printSale, printSalesBatch, saleDocumentHTML } from '../print.js';
 import {
   appHooks, closeModal, confirmDialog, emptyState, esc, formValues, icon, money, openModal,
@@ -2067,21 +2067,12 @@ function saleDetailParts(sale) {
   return {
     title: '销售单详情',
     subtitle: `${sale.no} · ${sale.date}`,
-    body: `<div class="detail-topline">
-      <div class="detail-pill"><span>订单状态</span>${statusBadge('sale', sale.status)}${sale.status === 'partial' ? (() => { const total = Number(sale.totalQty) || (sale.lines || []).reduce((sum, l) => sum + Number(l.qty || 0), 0); const remain = (sale.lines || []).reduce((sum, l) => sum + Number(l.remainingQty || 0), 0); return `<span class="muted"> · 已发 ${qty(Math.max(0, total - remain))}/${qty(total)}</span>`; })() : ''}</div>
-      ${sale.customerOrderNo ? `<div class="detail-pill"><span>客户单号</span><strong class="mono">${esc(sale.customerOrderNo)}</strong></div>` : ''}
-      ${supplierLabelOf(sale) ? `<div class="detail-pill"><span>供应商</span><strong>${esc(supplierLabelOf(sale))}</strong></div>` : ''}
-      ${(Number(sale.depositAmount || 0) > 0 || sale.balanceDueDate) ? `<div class="detail-pill"><span>定金/尾款</span><strong>${money(sale.depositAmount || 0)}</strong><span class="muted">${sale.received >= Number(sale.depositAmount || 0) ? '定金已收' : '定金未收'}${sale.balanceDueDate ? ` · 尾款到期 ${esc(sale.balanceDueDate)}` : ''}</span></div>` : ''}
-      ${sale.status === 'shipped' && pay.unpaid <= 0.005 ? `<div class="banner info" style="margin:0">${icon('check')}<div>已收清，可以点下方「转为已完成」把订单归档。</div></div>` : ''}
-      <div class="detail-pill"><span>收款</span>${['returned', 'cancelled'].includes(sale.status) ? '<span class="muted">—</span>' : paymentBadge(sale.totalAmount, sale.received)} <strong>${money(sale.received)}</strong> / ${money(sale.totalAmount)}</div>
-      <div class="detail-pill"><span>待收</span><strong class="${pay.unpaid ? 'delta-minus' : ''}">${money(pay.unpaid)}</strong></div>
-      <div class="detail-pill"><span>客户运费</span><strong>${money(sale.freight)}</strong>${actualFreight ? `<span class="muted"> · 实际 ${money(actualFreight)}</span>` : ''}
-        <button class="link-btn" data-action="edit-sale-freight" data-id="${esc(id)}" type="button">修改</button></div>
-      <div class="detail-pill"><span>毛利</span><strong>${money(sale.profit)}</strong><span class="muted"> · 实际成本 ${money(sale.actualCost)}</span></div>
-      ${sale.orderGroupNo ? `<div class="detail-pill"><span>订单组</span><strong class="mono">${esc(sale.orderGroupNo)}</strong></div>` : ''}
-      ${locks.length ? `<div class="detail-pill"><span>锁价成本</span><strong>${money(sale.lockedCost)}</strong><span class="muted"> · 预估毛利 ${money(sale.estimatedProfit)}</span></div>` : ''}
-      <div class="detail-pill"><span>制单</span><strong>${esc(sale.createdByName || '—')}</strong></div>
-    </div>
+    body: `<div class="detail-stepper">${docStepperHTML([
+      { key: 'pending', label: '待确认' },
+      { key: 'processing', label: '进行中' },
+      { key: 'shipped', label: '已发货' },
+      { key: 'completed', label: '已完成' },
+    ], sale.status === 'partial' ? 'shipped' : sale.status)}</div>
     <div class="detail-tabs">
       <button data-detail-tab="overview" type="button">概览</button>
       <button data-detail-tab="purchase" type="button">子单 / 采购</button>
@@ -2091,21 +2082,45 @@ function saleDetailParts(sale) {
       <button data-detail-tab="edit" type="button">编辑</button>
       <button data-detail-tab="log" type="button">日志</button>
     </div>
+    <div class="doc-grid-title">单据信息</div>
+    ${docKVHTML([
+      { label: '单据编号', value: `<strong class="mono">${esc(sale.no)}</strong>` },
+      { label: '下单时间', value: esc(dateTime(sale.createdAt) || sale.date) },
+      { label: '业务日期', value: esc(sale.date) },
+      { label: '客户单号', value: sale.customerOrderNo ? `<span class="mono">${esc(sale.customerOrderNo)}</span>` : '—' },
+      { label: '供应商', value: esc(supplierLabelOf(sale) || '—') },
+      { label: '制单人', value: esc(sale.createdByName || '—') },
+      { label: '订单组', value: sale.orderGroupNo ? `<span class="mono">${esc(sale.orderGroupNo)}</span>` : '—' },
+      { label: '锁价成本', value: locks.length ? money(sale.lockedCost) : '—' },
+    ])}
+    
     ${sale.auditStatus === 'pending' ? `<div class="banner danger"><div><strong>待审核：</strong>${esc((sale.auditReasons || []).join('；'))}<br/>异常单可以继续处理，但建议先确认价格/地址。</div>
       ${store.user?.role === 'admin' ? `<button class="btn sm" data-action="sale-audit" data-id="${esc(id)}" type="button">审核通过</button>` : ''}
     </div>` : ''}
     ${sale.auditStatus === 'approved' && (sale.auditReasons || []).length ? `<div class="report-note">异常已确认${sale.auditedByName ? ` · ${esc(sale.auditedByName)}` : ''}${sale.auditNote ? `：${esc(sale.auditNote)}` : ''}</div>` : ''}
     ${sale.creditWarning ? `<div class="banner error">${icon('help')}<div>${esc(sale.creditWarning)}；请管理员确认是否继续。</div></div>` : ''}
     ${sale.advanceWarning ? `<div class="banner error">${icon('help')}<div>${esc(sale.advanceWarning)}；请管理员确认垫资风险。</div></div>` : ''}
-    <div class="detail-info-grid" id="sale-detail-info">
-      <div class="info-row"><span>客户名称</span><strong>${esc(sale.customerName || '—')}</strong></div>
-      <div class="info-row"><span>联系人</span><strong>${esc(sale.contact || '—')}</strong></div>
-      <div class="info-row"><span>联系电话</span><strong class="mono">${esc(sale.phone || '—')}</strong>${sale.phone ? `<button class="link-btn" data-action="copy-value" data-value="${esc(sale.phone)}" type="button">复制</button>` : ''}</div>
-      <div class="info-row"><span>物流公司</span><strong>${esc(sale.shippingCompany || '—')}</strong></div>
-      <div class="info-row span-2"><span>收货地址</span><strong class="info-address">${esc(sale.address || '—')}</strong>${sale.address ? `<button class="link-btn" data-action="copy-value" data-value="${esc(sale.address)}" type="button">复制</button>` : ''}</div>
-      <div class="info-row"><span>物流单号</span><strong class="mono">${esc(sale.trackingNo || '—')}</strong>${sale.trackingNo ? `<button class="link-btn" data-action="copy-tracking" data-no="${esc(sale.trackingNo)}" type="button">复制</button>` : ''}</div>
-      ${(sale.supplierShipments || []).length ? `<div class="info-row"><span>直发物流</span><strong>${sale.supplierShipments.map((x) => `${esc(x.supplierName || '')}：${esc(x.company || '')} ${esc(x.trackingNo || '')}`).join('<br>')}</strong></div>` : ''}
-    </div>
+    <div class="doc-grid-title">客户与收货</div>
+    ${docKVHTML([
+      { label: '客户名称', value: esc(sale.customerName || '—'), span: 2 },
+      { label: '联系人', value: esc(sale.contact || '—') },
+      { label: '手机', value: sale.phone ? `<span class="mono">${esc(sale.phone)}</span><button class="link-btn" data-action="copy-value" data-value="${esc(sale.phone)}" type="button">复制</button>` : '—' },
+      { label: '收货地址', value: esc(sale.address || '—'), span: 3 },
+      { label: '物流公司', value: esc(sale.shippingCompany || '—') },
+      { label: '物流单号', value: sale.trackingNo ? `<span class="mono">${esc(sale.trackingNo)}</span><button class="link-btn" data-action="copy-tracking" data-no="${esc(sale.trackingNo)}" type="button">复制</button>` : '—', span: 2 },
+      { label: '直发物流', value: (sale.supplierShipments || []).length ? sale.supplierShipments.map((x) => `${esc(x.company || '')} ${esc(x.trackingNo || '')}`).join('；') : '—', span: 2 },
+    ])}
+    <div class="doc-grid-title">金额与收款</div>
+    ${docKVHTML([
+      { label: '货品金额', value: money(sale.goodsAmount) },
+      { label: '客户运费', value: money(sale.freight) },
+      { label: '订单金额', value: `<strong>${money(sale.totalAmount)}</strong>` },
+      { label: '已收', value: money(sale.received) },
+      { label: '待收', value: `<strong class="${pay.unpaid ? 'delta-minus' : ''}">${money(pay.unpaid)}</strong>` },
+      { label: '退款', value: money(refundsOfSale(id).reduce((sum, x) => sum + Number(x.amount || 0), 0)) },
+      { label: '毛利', value: `<strong>${money(sale.profit)}</strong>` },
+      { label: '实际成本', value: money(sale.actualCost) },
+    ])}
     ${locks.length ? `<div class="linked-box"><div class="linked-head"><strong>锁价记录</strong><span class="badge green">${locks.length} 行已锁价</span></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>商品</th><th class="num">锁价成本</th><th>锁价日期</th><th>依据</th><th>锁价人</th></tr></thead><tbody>
       ${locks.map((l) => { const line = sale.lines.find((x) => x.id === l.orderItemId); return `<tr><td>${esc(line?.name || '—')}</td><td class="num money">${money(l.lockCostPrice)}</td><td class="muted">${esc(l.lockTime)}</td><td class="muted">${esc(l.priceSource)}${l.attachment ? ` · ${esc(l.attachment)}` : ''}</td><td class="muted">${esc(l.lockedByName || '—')}</td></tr>`; }).join('')}

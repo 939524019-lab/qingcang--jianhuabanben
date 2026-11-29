@@ -79,3 +79,25 @@ export function docSectionHTML(title, desc, content, actions = '') {
     <div class="doc-section-body">${content}</div>
   </section>`;
 }
+
+/** 单据状态流程条：steps = [{key,label}]，current = 当前 key */
+export function docStepperHTML(steps = [], current = '') {
+  const idx = steps.findIndex((s) => s.key === current);
+  const html = steps.map((step, i) => {
+    const state = idx < 0 ? 'todo' : i < idx ? 'done' : i === idx ? 'current' : 'todo';
+    return `<span class="doc-step ${state}">${esc(step.label)}</span>`;
+  }).join('');
+  return `<div class="doc-steps">${html}</div>`;
+}
+
+/**
+ * 密集 label:value 网格（一行 4 格，1px 分格线，和 ERP 单据一致）
+ * items: [{ label, value(HTML), span?, mono? }]
+ */
+export function docKVHTML(items = [], cols = 4) {
+  const cells = items.map((it) => `<div class="doc-kv-item${it.span ? ` span-${it.span}` : ''}">
+      <span class="doc-kv-k">${esc(it.label)}</span>
+      <span class="doc-kv-v${it.mono ? ' mono' : ''}">${it.value ?? '—'}</span>
+    </div>`).join('');
+  return `<div class="doc-kv" style="--doc-kv-cols:${cols}">${cells}</div>`;
+}
