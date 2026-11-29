@@ -2345,7 +2345,8 @@ async function openSaleBatchLogistics() {
       <div class="field"><label>粘贴物流单号（一行一个）</label><textarea id="logi-paste" rows="3" style="width:100%" placeholder="SF1234567890&#10;JD0012345678"></textarea></div>
       <div class="btn-row" style="margin-bottom:8px"><button class="btn sm primary" type="button" data-action="smart-distribute-logistics">✨ 智能匹配</button><button class="btn sm" type="button" data-action="distribute-logistics">按行填入</button><button class="btn sm ghost" type="button" data-action="clear-logistics">清空</button>
         <label class="check-inline" style="margin-left:auto;font-size:12px;color:var(--ink-soft)"><input type="checkbox" id="logi-mark-shipped" checked /> 保存后同时置为「已发货」</label></div>
-      <div id="logi-map-summary" class="report-note" style="margin-bottom:6px"></div>
+      <div id="logi-match-summary" class="banner info" style="margin-bottom:8px" hidden></div>
+<div id="logi-map-summary" class="report-note" style="margin-bottom:6px"></div>
       <label class="check-inline" style="display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:8px;color:var(--ink-soft)"><input type="checkbox" id="logi-map-confirm" /> 我已核对：每个单号对应的销售单是正确的</label>
       <div class="table-wrap" style="max-height:300px;overflow:auto"><table class="data-table batch-table">
         <thead><tr><th>单号</th><th>客户</th><th>状态</th><th>物流单号</th><th>快递公司</th></tr></thead>
@@ -3303,8 +3304,30 @@ registerActions({
       filled += 1;
     }
     renderLogisticsMapping();
+    // 匹配结果直接画在弹窗里：能配的绿标，配不上的列出来，不靠 toast 一闪而过
+    rows.forEach(function (row) {
+      var hit = result.rows.some(function (r) { return r.packageId === row.dataset.id; });
+      row.dataset.matchState = hit ? 'matched' : 'pending';
+    });
+    var slot = document.querySelector('#logi-match-summary');
+    if (slot) {
+      var pendingRows = result.rows.filter(function (r) { return r.status !== 'matched'; });
+      slot.hidden = false;
+      slot.className = 'banner ' + (pendingRows.length ? 'warn' : 'info');
+      var html = '<div><strong>智能匹配：</strong>配上 ' + filled + ' 行';
+      if (pendingRows.length) {
+        html += '，' + pendingRows.length + ' 个单号没配上';
+        var list = pendingRows.slice(0, 8).map(function (r) {
+          return r.no + (r.name ? '（' + r.name + '）' : '') + (r.status === 'ambiguous' ? ' · 有多个候选' : ' · 对不上');
+        }).join('、');
+        html += '<br/><span class="muted">没配上的：</span>' + esc(list) + (pendingRows.length > 8 ? ' …' : '');
+        html += '<br/>这些行请用「按行填入」或手动指定，核对无误再保存。';
+      }
+      html += '</div>';
+      slot.innerHTML = html;
+    }
     if (skipped) {
-      toast(`按收件人/手机号匹配上 ${filled} 行；${skipped} 个单号对不上（或只有单号），请用「按行填入」或手动指定`, 'warn', 8000);
+      toast(`按收件人/手机号匹配上 ${filled} 行；${skipped} 个单号没配上，见弹窗顶部提示`, 'warn', 6000);
     } else {
       toast(`已自动匹配 ${filled} 行，请核对后保存`, 'success', 4000);
     }
