@@ -117,25 +117,28 @@ export function applyRefundFilters(options = {}) {
 }
 
 function receiptRowHTML(row) {
+  const status = row.cancelled ? (row.reversedAt ? '已冲正' : '已作废') : row.remaining > 0 ? '有预收余额' : '已核销';
+  const tone = row.cancelled ? 'gray' : row.remaining > 0 ? 'amber' : 'green';
+  const ops = [
+    `<button class="sp-op" data-action="view-receipt" data-id="${esc(row.id)}" type="button" title="查看明细">${icon('file')}</button>`,
+    !row.cancelled && row.remaining > 0 ? `<button class="sp-op" data-action="allocate-receipt" data-id="${esc(row.id)}" type="button" title="核销到销售单">${icon('check')}</button>` : '',
+    !row.cancelled ? (store.user?.role === 'admin'
+      ? (!row.refundCount ? `<button class="sp-op" data-action="receipt-reverse" data-id="${esc(row.id)}" type="button" title="冲正">${icon('rotate')}</button>` : '')
+      : `<button class="sp-op" data-action="cancel-receipt" data-id="${esc(row.id)}" type="button" title="作废">${icon('trash')}</button>`) : '',
+    (store.user?.role === 'admin' || row.createdBy === store.user?.id) && (row.cancelled || !row.refundCount) ? `<button class="sp-op" data-action="delete-receipt" data-id="${esc(row.id)}" type="button" title="删除收款单">${icon('trash')}</button>` : '',
+  ].filter(Boolean).join('');
   return `<tr class="receipt-row" data-id="${esc(row.id)}" data-date="${esc(row.date)}" data-method="${esc(row.method)}" data-status="${esc(row.status)}" data-amount="${row.amount}" data-remaining="${row.remaining}" data-customer="${esc(row.customerId)}" data-search="${esc(`${row.no} ${row.customerName} ${row.note}`.toLowerCase())}">
-          <td class="col-check"><input type="checkbox" class="receipt-select" data-id="${esc(row.id)}" ${receiptSelected.has(row.id) ? 'checked' : ''} /></td>
-          <td class="code-text">${esc(row.no)}</td>
-          <td class="muted">${esc(row.date)}</td>
-          <td>${esc(row.customerName)}</td>
-          <td><span class="badge gray">${esc(row.method)}</span></td>
-          <td class="num money strong">${money(row.amount)}</td>
-          <td class="num money muted">${money(row.allocated)}</td>
-          <td class="num money ${row.remaining > 0 ? 'delta-minus' : 'muted'}">${money(row.remaining)}</td>
-          <td>${row.cancelled ? `<span class="badge gray">${row.reversedAt ? '已冲正' : '已作废'}</span>` : row.remaining > 0 ? '<span class="badge amber">有预收余额</span>' : '<span class="badge green">已核销</span>'}${row.refundCount ? `<span class="badge red" title="本单含退款">含退款 ${row.refundCount}</span>` : ''}</td>
-          <td class="row-actions">
-            <button class="icon-btn sm" data-action="view-receipt" data-id="${esc(row.id)}" title="查看明细">${icon('file', 14)}</button>
-            ${!row.cancelled && row.remaining > 0 ? `<button class="icon-btn sm" data-action="allocate-receipt" data-id="${esc(row.id)}" title="核销到销售单">${icon('check', 14)}</button>` : ''}
-            ${!row.cancelled ? (store.user?.role === 'admin'
-              ? (!row.refundCount ? `<button class="icon-btn sm danger" data-action="receipt-reverse" data-id="${esc(row.id)}" title="冲正">${icon('rotate', 14)}</button>` : '')
-              : `<button class="icon-btn sm danger" data-action="cancel-receipt" data-id="${esc(row.id)}" title="作废">${icon('trash', 14)}</button>`) : ''}
-            ${(store.user?.role === 'admin' || row.createdBy === store.user?.id) && (row.cancelled || !row.refundCount) ? `<button class="icon-btn sm danger" data-action="delete-receipt" data-id="${esc(row.id)}" title="删除收款单">${icon('trash', 14)}</button>` : ''}
-          </td>
-        </tr>`;
+    <td class="col-check sp-fix-1"><input type="checkbox" class="receipt-select" data-id="${esc(row.id)}" ${receiptSelected.has(row.id) ? 'checked' : ''} /></td>
+    <td class="sp-fix-2">${row.cancelled ? `<span class="code-text">${esc(row.no)}</span>` : `<button class="link-btn code-text" data-action="view-receipt" data-id="${esc(row.id)}" type="button" title="查看明细">${esc(row.no)}</button>`}</td>
+    <td class="sp-at mono">${esc(row.date)}</td>
+    <td class="sp-cust">${esc(row.customerName)}</td>
+    <td><span class="badge gray">${esc(row.method)}</span></td>
+    <td class="num sp-amount">${money(row.amount)}</td>
+    <td class="num sp-paid">${money(row.allocated)}</td>
+    <td class="num ${row.remaining > 0 ? 'sp-unpaid-part' : 'sp-paid'}">${money(row.remaining)}</td>
+    <td class="sp-status"><span class="badge ${tone} dot">${status}</span>${row.refundCount ? `<span class="badge red" title="本单含退款">含退款 ${row.refundCount}</span>` : ''}</td>
+    <td class="col-ops sp-fix-end"><div class="sp-ops">${ops}</div></td>
+  </tr>`;
 }
 
 function receiptPagerHTML(total, page, pages) {
@@ -155,6 +158,9 @@ function updateReceiptCountAndStats() {
   setText('#receipt-stat-total-foot', `${stats.count} 张有效收款单`);
   setText('#receipt-stat-prepaid', money(stats.prepaid));
   setText('#receipt-stat-owed', money(stats.owed));
+  const countStat = document.querySelector('#receipt-stat-count');
+  if (countStat) countStat.innerHTML = `${Number(stats.count) || 0} <em>张</em>`;
+  setReceiptTabCount('receipts', receiptList.total);
 }
 
 function applyReceiptPage(data) {
@@ -169,10 +175,11 @@ function applyReceiptPage(data) {
     host.innerHTML = emptyState('wallet', '还没有收款单', '客户打款后在这里记一笔；可以先记预收，等开单后再核销。', `<button class="btn primary" data-action="new-receipt" type="button">${icon('plus')} 新增收款单</button>`);
   } else {
     const rows = data.rows || [];
-    host.innerHTML = `<div class="table-wrap"><table class="data-table" id="receipt-table">
-      <thead><tr><th class="col-check"><input type="checkbox" id="receipt-select-all" /></th><th>收款单号</th><th>日期</th><th>客户</th><th>方式</th><th class="num">金额</th><th class="num">已核销</th><th class="num">预收余额</th><th>状态</th><th class="row-actions">操作</th></tr></thead>
+    host.innerHTML = `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table" id="receipt-table">
+      <colgroup><col style="width:34px"><col style="width:132px"><col style="width:86px"><col><col style="width:86px"><col style="width:104px"><col style="width:104px"><col style="width:104px"><col style="width:128px"><col style="width:88px"></colgroup>
+      <thead><tr><th class="col-check sp-fix-1"><input type="checkbox" id="receipt-select-all" /></th><th class="sp-fix-2">收款单号</th><th>日期</th><th>客户</th><th>方式</th><th class="num">金额</th><th class="num">已核销</th><th class="num">预收余额</th><th>状态</th><th class="col-ops sp-fix-end"></th></tr></thead>
       <tbody>${rows.map(receiptRowHTML).join('')}<tr id="receipt-empty" ${rows.length ? 'hidden' : ''}><td colspan="10" class="table-empty">没有符合筛选条件的收款单</td></tr></tbody></table></div>
-      <div id="receipt-table-pager">${receiptPagerHTML(receiptList.total, receiptList.page, receiptList.pages)}</div>`;
+      <div class="sp-foot"><div id="receipt-table-pager" class="sp-pager">${receiptPagerHTML(receiptList.total, receiptList.page, receiptList.pages)}</div></div>`;
   }
   updateReceiptCountAndStats();
   updateReceiptBar();
@@ -212,11 +219,18 @@ async function loadReceiptSummary() {
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || '收款汇总加载失败');
     receiptSummaryCache = data.customers || [];
-    const summaryHtml = `<div class="card-head"><div><h3 class="card-title">客户收款核对</h3><p class="card-sub">销售应收、实际收款、已核销、预收和未收，一屏核对</p></div><span class="badge">${receiptSummaryCache.length} 个客户</span></div>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>客户</th><th class="num">销售应收</th><th class="num">实际已收</th><th class="num">已核销</th><th class="num">预收余额</th><th class="num">待收</th><th class="num">收款笔数</th><th>操作</th></tr></thead><tbody>
-      ${receiptSummaryCache.length ? receiptSummaryCache.map((c) => `<tr><td>${esc(c.customerName)}</td><td class="num money">${money(c.salesTotal || 0)}</td><td class="num money">${money(c.salesReceived || 0)}</td><td class="num money">${money(c.allocated)}</td><td class="num money ${c.prepaid ? 'delta-minus' : 'muted'}">${money(c.prepaid)}</td><td class="num money ${c.salesUnpaid ? 'delta-minus' : 'muted'}">${money(c.salesUnpaid || 0)}</td><td class="num">${c.count}</td><td><button class="btn sm" data-action="receipt-customer-detail" data-customer="${esc(c.customerId)}" type="button">核对明细</button></td></tr>`).join('') : '<tr><td colspan="8" class="table-empty">还没有有效收款单或销售单</td></tr>'}
+    const summaryHtml = `<div class="sp-card-top">
+        <span class="sp-card-meta">客户收款核对</span>
+        <span class="badge">${receiptSummaryCache.length} 个客户</span>
+        <span class="sp-card-meta sp-dim">销售应收、实际收款、已核销、预收和未收，一屏核对</span>
+      </div>
+      <div class="table-wrap"><table class="data-table metric-table table-dense sp-table">
+        <colgroup><col style="width:260px"><col style="width:120px"><col style="width:120px"><col style="width:120px"><col style="width:120px"><col style="width:120px"><col style="width:90px"><col style="width:100px"></colgroup>
+        <thead><tr><th class="sp-fix-1">客户</th><th class="num">销售应收</th><th class="num">实际已收</th><th class="num">已核销</th><th class="num">预收余额</th><th class="num">待收</th><th class="num">收款笔数</th><th class="col-ops sp-fix-end"></th></tr></thead><tbody>
+      ${receiptSummaryCache.length ? receiptSummaryCache.map((c) => `<tr><td class="sp-fix-1">${esc(c.customerName)}</td><td class="num sp-amount">${money(c.salesTotal || 0)}</td><td class="num sp-amount">${money(c.salesReceived || 0)}</td><td class="num sp-paid">${money(c.allocated)}</td><td class="num ${c.prepaid ? 'sp-unpaid-part' : 'sp-paid'}">${money(c.prepaid)}</td><td class="num ${c.salesUnpaid ? 'sp-unpaid-none' : 'sp-paid'}">${money(c.salesUnpaid || 0)}</td><td class="num">${c.count}</td><td class="col-ops sp-fix-end"><button class="btn sm" data-action="receipt-customer-detail" data-customer="${esc(c.customerId)}" type="button">核对明细</button></td></tr>`).join('') : '<tr><td colspan="8" class="table-empty">还没有有效收款单或销售单</td></tr>'}
       </tbody></table></div>`;
     host.innerHTML = summaryHtml;
+    setReceiptTabCount('customers', receiptSummaryCache.length);
     const inline = document.querySelector('#receipt-customer-summary-inline');
     if (inline) inline.innerHTML = summaryHtml;
   } catch (error) {
@@ -266,8 +280,15 @@ async function loadReceiptAnomalies() {
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || '异常核对失败');
     receiptAnomalyCache = data.rows || [];
-    host.innerHTML = `<div class="card-head"><div><h3 class="card-title">异常核对</h3><p class="card-sub">核销超收款、退款超收款、核销孤儿、重复单号</p></div><span class="badge ${data.total ? 'red' : 'green'}">${data.total ? data.total + ' 项异常' : '全部正常'}</span></div>` +
-      (data.total ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>类型</th><th>收款单</th><th>销售单</th><th>说明</th></tr></thead><tbody>${data.rows.map((r) => `<tr><td><span class="badge ${r.level === 'danger' ? 'red' : 'amber'}">${esc(r.type)}</span></td><td>${r.receiptId ? `<button class="link-btn code-text" data-action="view-receipt" data-id="${esc(r.receiptId)}" type="button">${esc(r.receiptNo || '—')}</button>` : esc(r.receiptNo || '—')}</td><td class="code-text">${esc(r.saleNo || '—')}</td><td class="muted">${esc(r.detail || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card-body report-note">当前没有发现收款异常。</div>');
+    host.innerHTML = `<div class="sp-card-top">
+        <span class="sp-card-meta">异常核对</span>
+        <span class="badge ${data.total ? 'red' : 'green'}">${data.total ? data.total + ' 项异常' : '全部正常'}</span>
+        <span class="sp-card-meta sp-dim">核销超收款、退款超收款、核销孤儿、重复单号</span>
+      </div>` +
+      (data.total ? `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table">
+        <colgroup><col style="width:160px"><col style="width:150px"><col style="width:150px"><col></colgroup>
+        <thead><tr><th>类型</th><th>收款单</th><th>销售单</th><th>说明</th></tr></thead><tbody>${data.rows.map((r) => `<tr><td><span class="badge ${r.level === 'danger' ? 'red' : 'amber'}">${esc(r.type)}</span></td><td>${r.receiptId ? `<button class="link-btn code-text" data-action="view-receipt" data-id="${esc(r.receiptId)}" type="button">${esc(r.receiptNo || '—')}</button>` : esc(r.receiptNo || '—')}</td><td class="code-text">${esc(r.saleNo || '—')}</td><td class="muted">${esc(r.detail || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="table-empty">当前没有发现收款异常。</div>');
+    setReceiptTabCount('anomalies', data.total);
   } catch (error) {
     host.innerHTML = `<div class="card-body report-note">异常核对失败：${esc(error.message)}</div>`;
   }
@@ -290,10 +311,34 @@ async function loadReceiptAllocations(page = 1) {
     allocationList.page = data.page; allocationList.pages = data.pages; allocationList.total = data.total; allocationList.amount = data.amount;
     const badge = document.querySelector('#allocation-badge');
     if (badge) badge.textContent = `${data.total} 条 · ${money(data.amount)}`;
-    host.innerHTML = data.rows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>日期</th><th>收款单号</th><th>客户</th><th>销售单号</th><th class="num">核销金额</th><th>操作人</th></tr></thead><tbody>
-      ${data.rows.map((r) => `<tr><td class="muted">${esc(r.receiptDate)}</td><td><button class="link-btn code-text" data-action="view-receipt" data-id="${esc(r.receiptId)}" type="button">${esc(r.receiptNo)}</button></td><td>${esc(r.customerName)}</td><td><button class="link-btn code-text" data-action="view-sale" data-id="${esc(r.saleId)}" type="button">${esc(r.saleNo || '—')}</button></td><td class="num money strong">${money(r.amount)}</td><td>${esc(r.operator || '—')}</td></tr>`).join('')}
-      </tbody></table></div><div class="pager"><span class="pager-info">共 ${data.total} 条 · 第 ${data.page}/${data.pages} 页</span><button class="btn sm" data-action="receipt-allocation-page" data-page="${data.page - 1}" ${data.page <= 1 ? 'disabled' : ''}>上一页</button><button class="btn sm" data-action="receipt-allocation-page" data-page="${data.page + 1}" ${data.page >= data.pages ? 'disabled' : ''}>下一页</button></div>` : '<div class="table-empty">没有核销记录</div>';
+    host.innerHTML = data.rows.length ? `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table">
+      <colgroup><col style="width:96px"><col style="width:140px"><col><col style="width:140px"><col style="width:120px"><col style="width:90px"></colgroup>
+      <thead><tr><th>日期</th><th>收款单号</th><th>客户</th><th>销售单号</th><th class="num">核销金额</th><th>操作人</th></tr></thead><tbody>
+      ${data.rows.map((r) => `<tr><td class="sp-at mono">${esc(r.receiptDate)}</td><td><button class="link-btn code-text" data-action="view-receipt" data-id="${esc(r.receiptId)}" type="button">${esc(r.receiptNo)}</button></td><td>${esc(r.customerName)}</td><td><button class="link-btn code-text" data-action="view-sale" data-id="${esc(r.saleId)}" type="button">${esc(r.saleNo || '—')}</button></td><td class="num sp-amount">${money(r.amount)}</td><td class="sp-by">${esc(r.operator || '—')}</td></tr>`).join('')}
+      </tbody></table></div><div class="sp-foot"><div class="pager"><span class="pager-info">共 ${data.total} 条 · 第 ${data.page}/${data.pages} 页</span><button class="btn sm" data-action="receipt-allocation-page" data-page="${data.page - 1}" ${data.page <= 1 ? 'disabled' : ''}>上一页</button><button class="btn sm" data-action="receipt-allocation-page" data-page="${data.page + 1}" ${data.page >= data.pages ? 'disabled' : ''}>下一页</button></div></div>` : '<div class="table-empty">没有核销记录</div>';
+    setReceiptTabCount('allocations', data.total);
   } catch (error) { host.innerHTML = `<div class="table-empty">${esc(error.message)}</div>`; }
+}
+
+function receiptTabCounts() {
+  return {
+    receipts: receiptList.total,
+    allocations: allocationList.total,
+    customers: (receiptSummaryCache || []).length,
+    refunds: (refundList.stats?.count ?? refundList.total) || 0,
+    anomalies: (receiptAnomalyCache || []).length,
+  };
+}
+
+function receiptTabsHTML() {
+  const labels = [['receipts', '收款记录'], ['allocations', '核销记录'], ['customers', '客户核对'], ['refunds', '退款记录'], ['anomalies', '异常核对']];
+  const counts = receiptTabCounts();
+  return `<div class="sp-tabs" id="receipt-tabs">${labels.map(([key, label]) => `<button class="status-tab ${receiptTab === key ? 'active' : ''}" data-action="receipt-tab" data-tab="${key}" type="button">${label}<span id="receipt-tab-count-${key}">${counts[key] || 0}</span></button>`).join('')}</div>`;
+}
+
+function setReceiptTabCount(key, n) {
+  const el = document.querySelector(`#receipt-tab-count-${key}`);
+  if (el) el.textContent = String(Number(n) || 0);
 }
 
 export function renderReceipts() {
@@ -301,45 +346,72 @@ export function renderReceipts() {
   setTimeout(loadReceiptSummary, 0);
   setTimeout(loadReceiptAllocations, 0);
   setTimeout(loadReceiptAnomalies, 0);
-  return `<div class="section-stack">
-    <section class="stat-grid compact-stat-grid">
-      <div class="stat-card interactive" data-nav="#/receipts"><div class="stat-top"><span class="stat-label">收款合计</span><span class="stat-icon">${icon('wallet', 17)}</span></div><div class="stat-value" id="receipt-stat-total">${money(stats.total)}</div><div class="stat-foot" id="receipt-stat-total-foot">${stats.count} 张有效收款单</div></div>
-      <div class="stat-card interactive" data-nav="#/customers"><div class="stat-top"><span class="stat-label">客户预收</span><span class="stat-icon green">${icon('wallet', 17)}</span></div><div class="stat-value" id="receipt-stat-prepaid">${money(stats.prepaid)}</div><div class="stat-foot">正余额合计，可抵后续开单</div></div>
-      <div class="stat-card interactive" data-nav="#/customers"><div class="stat-top"><span class="stat-label">客户待收</span><span class="stat-icon red">${icon('sale', 17)}</span></div><div class="stat-value" id="receipt-stat-owed">${money(stats.owed)}</div><div class="stat-foot">负余额合计，客户欠款</div></div>
-    </section>
+  return `<div class="section-stack sp-page">
+    <div class="sp-head">
+      <div class="sp-head-text"><h2>收款</h2><p>客户余额、快速收款、退款</p></div>
+      <div class="sp-head-actions">
+        <button class="btn" data-action="refund-prepayment" type="button">${icon('rotate')} 现金退款</button>
+        <button class="btn" data-action="new-receipt" type="button">${icon('plus')} 预收/手动核销</button>
+        <button class="btn primary" data-action="quick-receipt" type="button">${icon('wallet')} 收款</button>
+      </div>
+    </div>
 
-    <div class="status-tabs" style="margin-bottom:2px">${[['receipts','收款记录'],['allocations','核销记录'],['customers','客户核对'],['refunds','退款记录'],['anomalies','异常核对']].map(([key,label]) => `<button class="status-tab ${receiptTab === key ? 'active' : ''}" data-action="receipt-tab" data-tab="${key}" type="button">${label}</button>`).join('')}<button class="btn sm" data-action="export-receipt-tab" type="button" style="margin-left:auto">${icon('download')} 导出当前</button></div>
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">收款合计</span><span class="sp-money-v" id="receipt-stat-total">${money(stats.total)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">客户预收</span><span class="sp-money-v ${stats.prepaid ? '' : 'is-zero'}" id="receipt-stat-prepaid">${money(stats.prepaid)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">客户待收</span><span class="sp-money-v ${stats.owed ? 'is-due' : 'is-zero'}" id="receipt-stat-owed">${money(stats.owed)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">收款单</span><span class="sp-money-v" id="receipt-stat-count">${stats.count} <em>张</em></span></div>
+      <div class="sp-money-note" id="receipt-stat-total-foot">${stats.count} 张有效收款单</div>
+    </div>
 
-    <section class="card" id="receipt-customer-summary" data-receipt-panel="customers" ${receiptTab === 'customers' ? '' : 'hidden'}><div class="card-body report-note">正在加载客户收款核对…</div></section>
+    <div class="sp-workbar">
+      ${receiptTabsHTML()}
+      <div class="sp-workbar-right">
+        <button class="sp-tool" data-action="export-receipt-tab" type="button">${icon('download')} 导出当前</button>
+      </div>
+    </div>
 
-    <section class="card" id="receipt-anomaly-card" data-receipt-panel="anomalies" ${receiptTab === 'anomalies' ? '' : 'hidden'}><div class="card-body report-note">正在核对收款异常…</div></section>
+    <div data-receipt-panel="receipts" ${receiptTab === 'receipts' ? '' : 'hidden'}>
+      <div class="sp-filter">${filterBarHTML('receipt-table', receiptFilterFields(), { searchPlaceholder: '收款单号 / 客户 / 备注（可粘贴多个）' })}</div>
+      <section class="sp-card">
+        <div class="sp-card-top">
+          <span class="sp-card-meta" id="receipt-count">共 ${receiptList.total} 张收款单</span>
+          <span class="sp-card-meta sp-dim">勾选后可在底部批量删除</span>
+        </div>
+        <div id="receipt-body"><div class="table-empty">正在加载收款单…</div></div>
+        <div class="batch-bar" id="receipt-batch-bar" hidden>
+          <span class="batch-info" id="receipt-batch-info"></span>
+          <button class="btn sm danger" data-action="receipt-batch-delete" type="button">批量删除</button>
+          <button class="btn sm ghost" data-action="clear-receipt-selection" type="button">清空选择</button>
+        </div>
+      </section>
+    </div>
 
-    <section class="card" id="receipt-allocation-card" data-receipt-panel="allocations" ${receiptTab === 'allocations' ? '' : 'hidden'}>
-      <div class="card-head"><div><h3 class="card-title">核销记录</h3><p class="card-sub">一条核销记录对应一张收款单和一张销售单；按客户、单号、日期查</p></div><span class="badge" id="allocation-badge">正在加载…</span></div>
-      <div class="toolbar"><div class="toolbar-left">
-        <div class="field" style="margin:0"><label>搜索</label><input id="allocation-q" placeholder="收款单 / 销售单 / 客户" /></div>
-        <div class="field" style="margin:0"><label>客户</label><select id="allocation-customer"><option value="all">全部</option>${(store.state.customers || []).map((c) => `<option value="${esc(c.id)}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></div>
-        <div class="field" style="margin:0"><label>开始</label><input id="allocation-from" type="date" /></div>
-        <div class="field" style="margin:0"><label>结束</label><input id="allocation-to" type="date" /></div>
+    <div data-receipt-panel="customers" ${receiptTab === 'customers' ? '' : 'hidden'}>
+      <section class="sp-card" id="receipt-customer-summary"><div class="sp-card-top"><span class="sp-card-meta">客户收款核对</span><span class="sp-card-meta sp-dim">正在加载…</span></div></section>
+    </div>
+
+    <div data-receipt-panel="anomalies" ${receiptTab === 'anomalies' ? '' : 'hidden'}>
+      <section class="sp-card" id="receipt-anomaly-card"><div class="sp-card-top"><span class="sp-card-meta">异常核对</span><span class="sp-card-meta sp-dim">正在核对…</span></div></section>
+    </div>
+
+    <div data-receipt-panel="allocations" ${receiptTab === 'allocations' ? '' : 'hidden'}>
+      <div class="sp-filter"><div class="filter-bar">
+        <div class="search-box">${icon('search')}<input id="allocation-q" placeholder="收款单 / 销售单 / 客户" autocomplete="off" /></div>
+        <div class="field"><label>客户</label><select id="allocation-customer"><option value="all">全部</option>${(store.state.customers || []).map((c) => `<option value="${esc(c.id)}">${esc(c.code)} · ${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>开始</label><input id="allocation-from" type="date" /></div>
+        <div class="field"><label>结束</label><input id="allocation-to" type="date" /></div>
         <button class="btn sm" data-action="receipt-allocation-search" type="button">查询</button>
       </div></div>
-      <div id="receipt-allocation-body"><div class="table-empty">正在加载核销记录…</div></div>
-    </section>
-
-    <section class="card" data-receipt-panel="receipts" ${receiptTab === 'receipts' ? '' : 'hidden'}>
-      <div id="receipt-customer-summary-inline"><div class="card-body report-note">正在加载客户收款汇总…</div></div>
-      <div class="toolbar">
-        <div class="toolbar-left"><span class="card-sub" id="receipt-count">共 ${receiptList.total} 张收款单</span></div>
-        <div class="toolbar-right">
-          <button class="btn ghost" data-action="receipt-saved-views" type="button">${icon('search')} 视图</button>
-          <button class="btn" data-action="refund-prepayment" type="button">${icon('rotate')} 现金退款</button>
-          <button class="btn ghost" data-action="new-receipt" type="button">${icon('plus')} 预收/手动核销</button>
-          <button class="btn primary" data-action="quick-receipt" type="button">${icon('wallet')} 收款</button>
+      <section class="sp-card">
+        <div class="sp-card-top">
+          <span class="sp-card-meta">核销记录</span>
+          <span class="badge" id="allocation-badge">正在加载…</span>
+          <span class="sp-card-meta sp-dim">一条核销记录对应一张收款单和一张销售单</span>
         </div>
-      </div>
-      ${filterBarHTML('receipt-table', receiptFilterFields())}
-      <div id="receipt-body"><div class="table-empty">正在加载收款单…</div></div>
-    </section>
+        <div id="receipt-allocation-body"><div class="table-empty">正在加载核销记录…</div></div>
+      </section>
+    </div>
 
     <div data-receipt-panel="refunds" ${receiptTab === 'refunds' ? '' : 'hidden'}>${refundCardHTML()}</div>
   </div>`;
@@ -348,25 +420,28 @@ export function renderReceipts() {
 /* ---------------- 退款记录（同样走 /api/list?kind=refunds） ---------------- */
 function refundCardHTML() {
   const stats = refundList.stats || { count: 0, total: 0 };
-  return `<section class="card">
-    <div class="card-head"><div><h3 class="card-title">退款记录</h3><p class="card-sub">所有退款汇总，按退款单号可查</p></div><span class="badge ${stats.count ? 'amber' : ''}" id="refund-badge">${stats.count} 笔 · ${money(stats.total)}</span></div>
-    ${filterBarHTML('refund-table', refundFilterFields())}
+  return `<div class="sp-filter">${filterBarHTML('refund-table', refundFilterFields(), { searchPlaceholder: '退款单号 / 客户 / 收款单号' })}</div>
+  <section class="sp-card">
+    <div class="sp-card-top">
+      <span class="badge ${stats.count ? 'amber' : ''}" id="refund-badge">${stats.count} 笔 · ${money(stats.total)}</span>
+      <span class="sp-card-meta sp-dim">客户退货或需要退款时，点页头「现金退款」登记</span>
+    </div>
     <div id="refund-body"><div class="table-empty">正在加载退款记录…</div></div>
   </section>`;
 }
 
 function refundRowHTML(x) {
   return `<tr class="refund-row" data-id="${esc(x.id)}" data-receipt-id="${esc(x.receiptId)}" data-date="${esc(x.date)}" data-method="${esc(x.method)}" data-source="${x.source}" data-amount="${x.amount}" data-customer="${esc(x.customerId)}" data-search="${esc(`${x.no} ${x.customerName} ${x.note} ${x.saleNo} ${x.receiptNo}`.toLowerCase())}">
-    <td class="code-text">${esc(x.no || '—')}</td>
-    <td class="muted">${esc(x.date)}</td>
-    <td>${esc(x.customerName)}</td>
-    <td class="num money strong">-${money(x.amount)}</td>
+    <td class="sp-fix-1 code-text">${esc(x.no || '—')}</td>
+    <td class="sp-at mono">${esc(x.date)}</td>
+    <td class="sp-cust">${esc(x.customerName)}</td>
+    <td class="num sp-unpaid-none">-${money(x.amount)}</td>
     <td><span class="badge gray">${esc(x.method)}</span></td>
-    <td>${x.receiptId ? `<button class="link-btn code-text" data-action="view-receipt" data-id="${esc(x.receiptId)}" type="button">${esc(x.receiptNo)}</button>` : `<span class="muted">${esc(x.receiptNo || '现金退款')}</span>`}</td>
-    <td class="code-text">${esc(x.saleNo || '—')}</td>
-    <td class="muted">${esc(x.note || '—')}</td>
-    <td class="muted">${esc(x.by || '—')}</td>
-    <td class="row-actions"><button class="icon-btn sm danger" data-action="void-refund" data-id="${esc(x.receiptId)}" data-refund-id="${esc(x.id)}" data-no="${esc(x.no)}" data-amount="${esc(Number(x.amount).toFixed(2))}" title="撤销这笔退款">${icon('trash', 14)}</button></td>
+    <td>${x.receiptId ? `<button class="link-btn code-text" data-action="view-receipt" data-id="${esc(x.receiptId)}" type="button">${esc(x.receiptNo)}</button>` : `<span class="sp-dash">${esc(x.receiptNo || '现金退款')}</span>`}</td>
+    <td class="sp-address" title="${esc(x.saleNo || '')}">${esc(x.saleNo || '—')}</td>
+    <td class="muted" title="${esc(x.note || '')}">${esc(x.note || '—')}</td>
+    <td class="sp-by">${esc(x.by || '—')}</td>
+    <td class="col-ops sp-fix-end"><div class="sp-ops"><button class="sp-op" data-action="void-refund" data-id="${esc(x.receiptId)}" data-refund-id="${esc(x.id)}" data-no="${esc(x.no)}" data-amount="${esc(Number(x.amount).toFixed(2))}" type="button" title="撤销这笔退款">${icon('trash')}</button></div></td>
   </tr>`;
 }
 
@@ -393,14 +468,16 @@ function applyRefundPage(data) {
   const host = document.querySelector('#refund-body');
   if (!host) return;
   const rows = data.rows || [];
+  setReceiptTabCount('refunds', (refundList.stats?.count ?? refundList.total) || 0);
   if (!refundList.total) {
-    host.innerHTML = '<div class="card-body"><div class="report-note">还没有退款记录。客户退货或需要退款时，点上方「现金退款」登记。</div></div>';
+    host.innerHTML = '<div class="table-empty">还没有退款记录。客户退货或需要退款时，点页头「现金退款」登记。</div>';
     return;
   }
-  host.innerHTML = `<div class="table-wrap"><table class="data-table" id="refund-table">
-      <thead><tr><th>退款单号</th><th>日期</th><th>客户</th><th class="num">金额</th><th>方式</th><th>来源</th><th>关联销售单</th><th>备注</th><th>操作人</th><th class="row-actions"></th></tr></thead>
+  host.innerHTML = `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table" id="refund-table">
+      <colgroup><col style="width:132px"><col style="width:86px"><col><col style="width:104px"><col style="width:86px"><col style="width:132px"><col style="width:132px"><col style="width:150px"><col style="width:82px"><col style="width:64px"></colgroup>
+      <thead><tr><th class="sp-fix-1">退款单号</th><th>日期</th><th>客户</th><th class="num">金额</th><th>方式</th><th>来源</th><th>关联销售单</th><th>备注</th><th>操作人</th><th class="col-ops sp-fix-end"></th></tr></thead>
       <tbody>${rows.map(refundRowHTML).join('')}<tr id="refund-empty" ${rows.length ? 'hidden' : ''}><td colspan="10" class="table-empty">没有符合筛选条件的退款</td></tr></tbody>
-    </table></div><div id="refund-table-pager">${refundPagerHTML(refundList.total, refundList.page, refundList.pages)}</div>`;
+    </table></div><div class="sp-foot"><div id="refund-table-pager" class="sp-pager">${refundPagerHTML(refundList.total, refundList.page, refundList.pages)}</div></div>`;
 }
 
 async function loadRefundPage(page = 1) {

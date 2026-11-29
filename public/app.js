@@ -419,7 +419,7 @@ function renderApp() {
     <header class="topbar">
       <div class="page-heading"><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div>
     </header>
-    <main class="view ${(['sales', 'purchases', 'packages', 'receipts', 'ledger', 'reconciliation'].includes(activeRoute.name) && !activeRoute.sub) ? 'view-wide' : ''}">
+    <main class="view ${(['sales', 'purchases', 'packages', 'receipts', 'ledger', 'reconciliation', 'customers', 'suppliers', 'products'].includes(activeRoute.name) && !activeRoute.sub) ? 'view-wide' : ''}">
       <div id="remote-slot"></div>
       <div class="tab-bar-slot">${tabBarHTML()}</div><div id="view-content"></div>
     </main>

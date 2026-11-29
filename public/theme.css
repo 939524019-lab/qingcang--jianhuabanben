@@ -225,6 +225,11 @@ body:has(.sp-page) .topbar { display: none; }
 /* 网格线：最后一列不留右边框，避免贴边双线 */
 .sp-page .sp-table.metric-table th:last-child,
 .sp-page .sp-table.metric-table td:last-child { border-right: 0; }
+.sp-page .sp-table.metric-table thead input[type="checkbox"],
+.sp-page .sp-table.metric-table tbody input[type="checkbox"] {
+  width: 14px; height: 14px; min-height: 14px; max-height: 14px; margin: 0;
+  accent-color: var(--sp-brand); vertical-align: -2px;
+}
 .sp-page .sp-table.metric-table thead th {
   position: sticky; top: 0; z-index: 7;
   height: 34px; background: #f6f8f6; color: var(--sp-muted);
@@ -933,3 +938,9 @@ body.sp-cell-dragging .sp-page .sp-table tbody td { cursor: cell; }
 }
 .assign-table tbody tr:hover .assign-change, .assign-table tbody tr:focus-within .assign-change { opacity: 1; }
 .assign-table .assign-none { color: #9a5b06; font-size: 11.5px; }
+
+/* 资料页（客户/供应商/商品）：表头吸顶 + 长列表内滚 */
+.sp-page .master-table-wrap { max-height: calc(100vh - 430px); min-height: 220px; overflow: auto; }
+@media (max-height: 820px) { .sp-page .master-table-wrap { max-height: calc(100vh - 340px); } }
+.sp-page .sp-table button.link-btn.code-text { color: var(--sp-brand); }
+.sp-page .sp-table button.link-btn.code-text:hover { text-decoration: underline; }

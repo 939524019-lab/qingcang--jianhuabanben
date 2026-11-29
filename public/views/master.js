@@ -1,7 +1,7 @@
 import { PRODUCT_CATEGORIES, customerLedger, supplierLedger } from '../shared/domain.mjs';
 import { store } from '../store.js';
 import { openCustomerStatement, openSupplierStatement } from './ledger.js';
-import { applyFilters, filterBarHTML, inRange, matchKeyword, renderChips } from '../filters.js';
+import { applyFilters, filterBarHTML, getFilterState, inRange, matchKeyword, renderChips, setFilter } from '../filters.js';
 import {
   appHooks, confirmDialog, emptyState, esc, formValues, icon, money, pct,
   registerActions, registerForms, setFormError, toast, openModal, closeModal,
@@ -21,14 +21,12 @@ function productFilterFields() {
   return [
     { key: 'category', label: '分类', type: 'select', options: PRODUCT_CATEGORIES.map((c) => ({ value: c, label: c })) },
     { key: 'supplier', label: '供应商', type: 'select', options: supplierOptions() },
-    { key: 'status', label: '状态', type: 'select', options: statusOptions() },
     { key: 'costMin', label: '成本≥', type: 'number', placeholder: '0' },
     { key: 'costMax', label: '成本≤', type: 'number', placeholder: '不限' },
   ];
 }
 function supplierFilterFields() {
   return [
-    { key: 'status', label: '状态', type: 'select', options: statusOptions() },
     { key: 'payStatus', label: '付款状态', type: 'select', options: [{ value: 'unpaid', label: '有未付' }, { value: 'clear', label: '已付清' }] },
     { key: 'amountMin', label: '采购≥', type: 'number', placeholder: '0' },
     { key: 'amountMax', label: '采购≤', type: 'number', placeholder: '不限' },
@@ -37,12 +35,34 @@ function supplierFilterFields() {
 }
 function customerFilterFields() {
   return [
-    { key: 'status', label: '状态', type: 'select', options: statusOptions() },
     { key: 'payStatus', label: '收款状态', type: 'select', options: [{ value: 'unpaid', label: '有未收' }, { value: 'clear', label: '已收清' }] },
     { key: 'balanceType', label: '余额', type: 'select', options: [{ value: 'prepaid', label: '预收' }, { value: 'debt', label: '欠款' }, { value: 'zero', label: '清零' }] },
     { key: 'salesMin', label: '销售≥', type: 'number', placeholder: '0' },
     { key: 'salesMax', label: '销售≤', type: 'number', placeholder: '不限' },
   ];
+}
+
+/* ---------- 资料页共用：状态页签 + 底部批量栏 ---------- */
+function masterTabsHTML(table, labels, counts) {
+  const current = getFilterState(table)?.status || '';
+  return `<div class="sp-tabs" id="${esc(table)}-tabs">${labels.map(([value, label]) => `<button class="status-tab ${current === value ? 'active' : ''}" data-action="master-tab" data-table="${esc(table)}" data-status="${esc(value)}" type="button">${label}<span>${counts[value] || 0}</span></button>`).join('')}</div>`;
+}
+
+function syncMasterTabs(table) {
+  const current = getFilterState(table)?.status || '';
+  document.querySelectorAll(`[data-action="master-tab"][data-table="${table}"]`).forEach((el) => {
+    el.classList.toggle('active', (el.dataset.status || '') === current);
+  });
+}
+
+function masterBatchBarHTML(kind, table, noun) {
+  return `<div class="batch-bar" id="${kind}-batch-bar" hidden>
+    <span class="batch-info" id="${kind}-batch-info">已选 <b>0</b> 个${noun}</span>
+    <button class="btn sm" data-action="${kind}-batch-toggle" data-active="1" type="button">批量启用</button>
+    <button class="btn sm" data-action="${kind}-batch-toggle" data-active="0" type="button">批量停用</button>
+    <button class="btn sm danger" data-action="${kind}-batch-delete" type="button">批量删除</button>
+    <button class="btn sm ghost" data-action="clear-row-selection" data-table="${table}" type="button">清空选择</button>
+  </div>`;
 }
 
 export function applyProductFilters() {
@@ -60,6 +80,7 @@ export function applyProductFilters() {
     noun: '个商品',
   });
   renderChips('product-table', fields);
+  updateMasterBatchBar('product');
 }
 
 export function applySupplierFilters() {
@@ -77,6 +98,7 @@ export function applySupplierFilters() {
     noun: '家供应商',
   });
   renderChips('supplier-table', fields);
+  updateMasterBatchBar('supplier');
 }
 
 export function applyCustomerFilters() {
@@ -96,6 +118,7 @@ export function applyCustomerFilters() {
     noun: '家客户',
   });
   renderChips('customer-table', fields);
+  updateMasterBatchBar('customer');
 }
 
 /* ============================================================
@@ -106,52 +129,64 @@ export function renderProducts() {
     if (a.active !== b.active) return a.active ? -1 : 1;
     return a.code.localeCompare(b.code, 'zh-CN');
   });
+  const active = products.filter((p) => p.active).length;
+  const inactive = products.length - active;
   const giftCount = products.filter((p) => p.category === '礼盒' && p.active).length;
-  return `<div class="section-stack">
-    <section class="card">
-      <div class="kpi-strip">
-        <div class="kpi-cell"><div class="kpi-label">商品总数</div><div class="kpi-value">${products.length}</div><div class="kpi-sub">在售 ${products.filter((p) => p.active).length} 个</div></div>
-        <div class="kpi-cell"><div class="kpi-label">礼盒商品</div><div class="kpi-value">${giftCount}</div><div class="kpi-sub">礼盒 / 单品 / 包装</div></div>
-        <div class="kpi-cell"><div class="kpi-label">合作供应商</div><div class="kpi-value">${store.state.suppliers.filter((s) => s.active).length}</div><div class="kpi-sub">共 ${store.state.suppliers.length} 家</div></div>
-        <div class="kpi-cell"><div class="kpi-label">客户</div><div class="kpi-value">${store.state.customers.filter((c) => c.active).length}</div><div class="kpi-sub">共 ${store.state.customers.length} 家</div></div>
+  const supplierCount = store.state.suppliers.filter((s) => s.active).length;
+  const tabs = masterTabsHTML('product-table', [['', '全部'], ['active', '在售'], ['inactive', '已停用']], { '': products.length, active, inactive });
+  return `<div class="section-stack sp-page">
+    <div class="sp-head">
+      <div class="sp-head-text"><h2>商品</h2><p>礼盒、单品、包装的统一编码和价格</p></div>
+      <div class="sp-head-actions">
+        <button class="btn" data-action="import-products" type="button">${icon('upload')} 导入</button>
+        <button class="btn" data-action="export-products" type="button">${icon('download')} 导出</button>
+        <button class="btn primary" data-action="new-product" type="button">${icon('plus')} 新增商品</button>
       </div>
-    </section>
+    </div>
 
-    <section class="card">
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <span class="card-sub" id="product-count">共 ${products.length} 个商品</span>
-        </div>
-        <div class="toolbar-right">
-          <button class="btn" data-action="import-products" type="button">${icon('upload')} 导入</button>
-          <button class="btn" data-action="export-products" type="button">${icon('download')} 导出</button>
-          <button class="btn primary" data-action="new-product" type="button">${icon('plus')} 新增商品</button>
-        </div>
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">商品总数</span><span class="sp-money-v">${products.length} <em>个</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">在售</span><span class="sp-money-v">${active} <em>个</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">礼盒</span><span class="sp-money-v">${giftCount} <em>个</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">合作供应商</span><span class="sp-money-v">${supplierCount} <em>家</em></span></div>
+      <div class="sp-money-note">共 ${products.length} 个商品 · 停用 ${inactive} 个</div>
+    </div>
+
+    <div class="sp-workbar">${tabs}</div>
+
+    <div class="sp-filter">${filterBarHTML('product-table', productFilterFields(), { searchPlaceholder: '商品名称 / 编码 / 规格' })}</div>
+
+    <section class="sp-card">
+      <div class="sp-card-top">
+        <span class="sp-card-meta" id="product-count">共 ${products.length} 个商品</span>
+        <span class="sp-card-meta sp-dim">勾选后可在底部批量停用 / 删除</span>
       </div>
-      ${filterBarHTML('product-table', productFilterFields())}
-      ${products.length ? `<div class="table-wrap"><table class="data-table" id="product-table">
-        <thead><tr><th class="col-check"><input type="checkbox" id="product-select-all" /></th><th>编码 / 品名</th><th>分类</th><th>供应商</th><th class="num">采购价</th><th class="num">销售价</th><th class="num">毛利</th><th>状态</th><th class="row-actions">操作</th></tr></thead>
+      ${products.length ? `<div class="table-wrap master-table-wrap"><table class="data-table metric-table table-dense sp-table" id="product-table">
+        <colgroup><col style="width:34px"><col style="width:260px"><col style="width:96px"><col style="width:180px"><col><col style="width:110px"><col style="width:110px"><col style="width:90px"><col style="width:96px"><col style="width:88px"></colgroup>
+        <thead><tr><th class="col-check sp-fix-1"><input type="checkbox" id="product-select-all" /></th><th class="sp-fix-2">编码 / 品名</th><th>分类</th><th>供应商</th><th>备注</th><th class="num">采购价</th><th class="num">销售价</th><th class="num">毛利</th><th>状态</th><th class="col-ops sp-fix-end"></th></tr></thead>
         <tbody>${products.map((p) => {
           const margin = p.salePrice > 0 ? (p.salePrice - p.costPrice) / p.salePrice : 0;
           return `<tr data-id="${esc(p.id)}" data-search="${esc(`${p.code} ${p.name} ${p.spec} ${supplierName(p.supplierId)}`.toLowerCase())}" data-category="${esc(p.category)}" data-supplier="${esc(p.supplierId || '')}" data-active="${p.active ? 'active' : 'inactive'}" data-cost="${Number(p.costPrice) || 0}">
-            <td class="col-check"><input type="checkbox" class="product-select" data-id="${esc(p.id)}" /></td>
-            <td><div class="cell-title">${esc(p.name)}</div><div class="cell-sub code-text">${esc(p.code)}${p.spec ? ` · ${esc(p.spec)}` : ''}</div></td>
+            <td class="col-check sp-fix-1"><input type="checkbox" class="product-select" data-id="${esc(p.id)}" /></td>
+            <td class="sp-fix-2"><div class="cell-title">${esc(p.name)}</div><div class="cell-sub code-text">${esc(p.code)}${p.spec ? ` · ${esc(p.spec)}` : ''}</div></td>
             <td><span class="badge ${p.category === '礼盒' ? 'amber' : p.category === '包装' ? 'gray' : 'blue'}">${esc(p.category)}</span></td>
-            <td class="muted">${esc(supplierName(p.supplierId))}</td>
-            <td class="num money">${money(p.costPrice)}</td>
-            <td class="num money strong">${money(p.salePrice)}</td>
-            <td class="num money" style="color:${margin >= 0 ? 'var(--brand)' : 'var(--danger)'}">${pct(margin)}</td>
-            <td>${p.active ? '<span class="badge green">在售</span>' : '<span class="badge gray">已停用</span>'}</td>
-            <td class="row-actions">
-              <button class="icon-btn sm" data-action="product-price-history" data-id="${esc(p.id)}" title="价格历史">${icon('chart', 14)}</button>
-              <button class="icon-btn sm" data-action="edit-product" data-id="${esc(p.id)}" title="编辑">${icon('edit', 14)}</button>
-              <button class="icon-btn sm" data-action="toggle-product" data-id="${esc(p.id)}" title="${p.active ? '停用' : '启用'}">${icon(p.active ? 'minus' : 'check', 14)}</button>
-              <button class="icon-btn sm danger" data-action="delete-product" data-id="${esc(p.id)}" title="删除">${icon('trash', 14)}</button>
-            </td>
+            <td class="sp-cust">${esc(supplierName(p.supplierId))}</td>
+            <td class="muted" title="${esc(p.note || '')}">${esc(p.note || '—')}</td>
+            <td class="num sp-amount">${money(p.costPrice)}</td>
+            <td class="num sp-amount">${money(p.salePrice)}</td>
+            <td class="num ${margin >= 0 ? 'delta-plus' : 'delta-minus'}">${pct(margin)}</td>
+            <td><span class="badge ${p.active ? 'green' : 'gray'} dot">${p.active ? '在售' : '已停用'}</span></td>
+            <td class="col-ops sp-fix-end"><div class="sp-ops">
+              <button class="sp-op" data-action="product-price-history" data-id="${esc(p.id)}" type="button" title="价格历史">${icon('chart')}</button>
+              <button class="sp-op" data-action="edit-product" data-id="${esc(p.id)}" type="button" title="编辑">${icon('edit')}</button>
+              <button class="sp-op" data-action="toggle-product" data-id="${esc(p.id)}" type="button" title="${p.active ? '停用' : '启用'}">${icon(p.active ? 'minus' : 'check')}</button>
+              <button class="sp-op" data-action="delete-product" data-id="${esc(p.id)}" type="button" title="删除">${icon('trash')}</button>
+            </div></td>
           </tr>`;
         }).join('')}
-        <tr id="product-empty" hidden><td colspan="9" class="table-empty">没有匹配的商品</td></tr>
+        <tr id="product-empty" hidden><td colspan="10" class="table-empty">没有匹配的商品</td></tr>
         </tbody></table></div>` : emptyState('box', '还没有商品', '先把常卖的食品礼盒、单品和包装建进来，开单时按编码带出价格。', `<button class="btn primary" data-action="new-product" type="button">${icon('plus')} 新增商品</button>`)}
+      ${masterBatchBarHTML('product', 'product-table', '商品')}
     </section>
   </div>`;
 }
@@ -200,36 +235,60 @@ export function renderSuppliers() {
   const totalAmount = [...ledgers.values()].reduce((sum, l) => sum + l.purchaseAmount, 0);
   const totalPaid = [...ledgers.values()].reduce((sum, l) => sum + l.paid, 0);
   const totalUnpaid = [...ledgers.values()].reduce((sum, l) => sum + l.unpaid, 0);
-  return `<div class="section-stack">
-    <section class="card"><div class="kpi-strip">
-      <div class="kpi-cell"><div class="kpi-label">合作供应商</div><div class="kpi-value">${rows.filter((s) => s.active).length}</div><div class="kpi-sub">共 ${rows.length} 家</div></div>
-      <div class="kpi-cell"><div class="kpi-label">采购合计</div><div class="kpi-value">${money(totalAmount)}</div><div class="kpi-sub">有效采购单（未取消）</div></div>
-      <div class="kpi-cell"><div class="kpi-label">已付合计</div><div class="kpi-value green">${money(totalPaid)}</div><div class="kpi-sub">付款流水</div></div>
-      <div class="kpi-cell"><div class="kpi-label">未付合计</div><div class="kpi-value ${totalUnpaid ? 'red' : ''}">${money(totalUnpaid)}</div><div class="kpi-sub">应付欠款</div></div>
-    </div></section>
-    <section class="card">
-      <div class="toolbar">
-        <div class="toolbar-left"><span class="card-sub" id="supplier-count">共 ${rows.length} 家供应商</span></div>
-        <div class="toolbar-right"><button class="btn" data-action="import-suppliers" type="button">${icon('upload')} 导入</button><button class="btn" data-action="export-suppliers" type="button">${icon('download')} 导出</button><button class="btn primary" data-action="new-supplier" type="button">${icon('plus')} 新增供应商</button></div>
+  const active = rows.filter((s) => s.active).length;
+  const inactive = rows.length - active;
+  const tabs = masterTabsHTML('supplier-table', [['', '全部'], ['active', '合作中'], ['inactive', '已停用']], { '': rows.length, active, inactive });
+  return `<div class="section-stack sp-page">
+    <div class="sp-head">
+      <div class="sp-head-text"><h2>供应商</h2><p>礼盒厂家与食品供应商</p></div>
+      <div class="sp-head-actions">
+        <button class="btn" data-action="import-suppliers" type="button">${icon('upload')} 导入</button>
+        <button class="btn" data-action="export-suppliers" type="button">${icon('download')} 导出</button>
+        <button class="btn primary" data-action="new-supplier" type="button">${icon('plus')} 新增供应商</button>
       </div>
-      ${filterBarHTML('supplier-table', supplierFilterFields())}
-      ${rows.length ? `<div class="table-wrap"><table class="data-table" id="supplier-table">
-        <thead><tr><th class="col-check"><input type="checkbox" id="supplier-select-all" /></th><th>编码 / 名称</th><th>联系人</th><th>电话</th><th class="num">采购单</th><th class="num">采购合计</th><th class="num">已付</th><th class="num">未付</th><th class="num">供货商品</th><th>状态</th><th class="row-actions">操作</th></tr></thead>
+    </div>
+
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">合作供应商</span><span class="sp-money-v">${active} <em>家</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">采购合计</span><span class="sp-money-v">${money(totalAmount)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">已付合计</span><span class="sp-money-v">${money(totalPaid)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">未付合计</span><span class="sp-money-v ${totalUnpaid ? 'is-due' : 'is-zero'}">${money(totalUnpaid)}</span></div>
+      <div class="sp-money-note">共 ${rows.length} 家供应商</div>
+    </div>
+
+    <div class="sp-workbar">${tabs}</div>
+
+    <div class="sp-filter">${filterBarHTML('supplier-table', supplierFilterFields(), { searchPlaceholder: '供应商名称 / 编码 / 联系人 / 电话' })}</div>
+
+    <section class="sp-card">
+      <div class="sp-card-top">
+        <span class="sp-card-meta" id="supplier-count">共 ${rows.length} 家供应商</span>
+        <span class="sp-card-meta sp-dim">勾选后可在底部批量停用 / 删除</span>
+      </div>
+      ${rows.length ? `<div class="table-wrap master-table-wrap"><table class="data-table metric-table table-dense sp-table" id="supplier-table">
+        <colgroup><col style="width:34px"><col style="width:240px"><col><col style="width:120px"><col style="width:80px"><col style="width:110px"><col style="width:110px"><col style="width:110px"><col style="width:90px"><col style="width:90px"><col style="width:88px"></colgroup>
+        <thead><tr><th class="col-check sp-fix-1"><input type="checkbox" id="supplier-select-all" /></th><th class="sp-fix-2">编码 / 名称</th><th>联系人</th><th>电话</th><th class="num">采购单</th><th class="num">采购合计</th><th class="num">已付</th><th class="num">未付</th><th class="num">供货商品</th><th>状态</th><th class="col-ops sp-fix-end"></th></tr></thead>
         <tbody>${rows.map((s) => {
           const count = store.state.products.filter((p) => p.supplierId === s.id).length;
           const l = ledgers.get(s.id);
           return `<tr data-id="${esc(s.id)}" data-search="${esc(`${s.code} ${s.name} ${s.contact} ${s.phone}`.toLowerCase())}" data-active="${s.active ? 'active' : 'inactive'}" data-amount="${l.purchaseAmount}" data-paid="${l.paid}" data-unpaid="${l.unpaid}" data-count="${l.purchaseCount}">
-            <td class="col-check"><input type="checkbox" class="supplier-select" data-id="${esc(s.id)}" /></td>
-            <td><button class="link-btn" data-action="view-supplier-statement" data-id="${esc(s.id)}" type="button"><span class="cell-title">${esc(s.name)}</span></button><div class="cell-sub code-text">${esc(s.code)}</div></td>
+            <td class="col-check sp-fix-1"><input type="checkbox" class="supplier-select" data-id="${esc(s.id)}" /></td>
+            <td class="sp-fix-2"><button class="link-btn" data-action="view-supplier-statement" data-id="${esc(s.id)}" type="button"><span class="cell-title">${esc(s.name)}</span></button><div class="cell-sub code-text">${esc(s.code)}</div></td>
             <td>${esc(s.contact) || '—'}</td><td class="mono">${esc(s.phone) || '—'}</td>
             <td class="num">${l.purchaseCount}</td>
-            <td class="num money">${money(l.purchaseAmount)}</td>
-            <td class="num money">${money(l.paid)}</td>
-            <td class="num money ${l.unpaid ? 'delta-minus' : 'muted'}">${money(l.unpaid)}</td>
-            <td class="num">${count}</td><td>${s.active ? '<span class="badge green">合作中</span>' : '<span class="badge gray">已停用</span>'}</td>
-            <td class="row-actions"><button class="icon-btn sm" data-action="view-supplier-statement" data-id="${esc(s.id)}" title="客户详情">${icon('file', 14)}</button><button class="icon-btn sm" data-action="edit-supplier" data-id="${esc(s.id)}" title="编辑">${icon('edit', 14)}</button><button class="icon-btn sm" data-action="toggle-supplier" data-id="${esc(s.id)}" title="${s.active ? '停用' : '启用'}">${icon(s.active ? 'minus' : 'check', 14)}</button><button class="icon-btn sm danger" data-action="delete-supplier" data-id="${esc(s.id)}" title="删除">${icon('trash', 14)}</button></td>
+            <td class="num sp-amount">${money(l.purchaseAmount)}</td>
+            <td class="num sp-paid">${money(l.paid)}</td>
+            <td class="num ${l.unpaid ? 'sp-unpaid-none' : 'sp-paid'}">${money(l.unpaid)}</td>
+            <td class="num">${count}</td><td><span class="badge ${s.active ? 'green' : 'gray'} dot">${s.active ? '合作中' : '已停用'}</span></td>
+            <td class="col-ops sp-fix-end"><div class="sp-ops">
+              <button class="sp-op" data-action="view-supplier-statement" data-id="${esc(s.id)}" type="button" title="采购记录">${icon('file')}</button>
+              <button class="sp-op" data-action="edit-supplier" data-id="${esc(s.id)}" type="button" title="编辑">${icon('edit')}</button>
+              <button class="sp-op" data-action="toggle-supplier" data-id="${esc(s.id)}" type="button" title="${s.active ? '停用' : '启用'}">${icon(s.active ? 'minus' : 'check')}</button>
+              <button class="sp-op" data-action="delete-supplier" data-id="${esc(s.id)}" type="button" title="删除">${icon('trash')}</button>
+            </div></td>
           </tr>`;
         }).join('')}<tr id="supplier-empty" hidden><td colspan="11" class="table-empty">没有匹配的供应商</td></tr></tbody></table></div>` : emptyState('truck', '还没有供应商', '先把供货的礼盒厂家/食品供应商建进来，采购单会用到。', `<button class="btn primary" data-action="new-supplier" type="button">${icon('plus')} 新增供应商</button>`)}
+      ${masterBatchBarHTML('supplier', 'supplier-table', '供应商')}
     </section>
   </div>`;
 }
@@ -275,39 +334,64 @@ export function renderCustomers() {
   const totalSales = [...ledgers.values()].reduce((sum, l) => sum + l.salesAmount, 0);
   const totalPaid = [...ledgers.values()].reduce((sum, l) => sum + l.receivedAmount, 0);
   const totalUnpaid = [...ledgers.values()].reduce((sum, l) => sum + l.unpaid, 0);
-  return `<div class="section-stack">
-    <section class="card"><div class="kpi-strip">
-      <div class="kpi-cell"><div class="kpi-label">合作客户</div><div class="kpi-value">${rows.filter((c) => c.active).length}</div><div class="kpi-sub">共 ${rows.length} 家</div></div>
-      <div class="kpi-cell"><div class="kpi-label">销售合计</div><div class="kpi-value">${money(totalSales)}</div><div class="kpi-sub">含退货净额</div></div>
-      <div class="kpi-cell"><div class="kpi-label">已收合计</div><div class="kpi-value green">${money(totalPaid)}</div><div class="kpi-sub">收款流水</div></div>
-      <div class="kpi-cell"><div class="kpi-label">未收合计</div><div class="kpi-value ${totalUnpaid ? 'red' : ''}">${money(totalUnpaid)}</div><div class="kpi-sub">订单待收</div></div>
-    </div></section>
-    <section class="card">
-      <div class="toolbar">
-        <div class="toolbar-left"><span class="card-sub" id="customer-count">共 ${rows.length} 家客户</span></div>
-        <div class="toolbar-right"><button class="btn" data-action="import-customers" type="button">${icon('upload')} 导入</button><button class="btn" data-action="export-customers" type="button">${icon('download')} 导出</button><button class="btn primary" data-action="new-customer" type="button">${icon('plus')} 新增客户</button></div>
+  const active = rows.filter((c) => c.active).length;
+  const inactive = rows.length - active;
+  const tabs = masterTabsHTML('customer-table', [['', '全部'], ['active', '合作中'], ['inactive', '已停用']], { '': rows.length, active, inactive });
+  return `<div class="section-stack sp-page">
+    <div class="sp-head">
+      <div class="sp-head-text"><h2>客户</h2><p>客户资料与余额总账</p></div>
+      <div class="sp-head-actions">
+        <button class="btn" data-action="import-customers" type="button">${icon('upload')} 导入</button>
+        <button class="btn" data-action="export-customers" type="button">${icon('download')} 导出</button>
+        <button class="btn primary" data-action="new-customer" type="button">${icon('plus')} 新增客户</button>
       </div>
-      ${filterBarHTML('customer-table', customerFilterFields())}
-      ${rows.length ? `<div class="table-wrap"><table class="data-table" id="customer-table">
-        <thead><tr><th class="col-check"><input type="checkbox" id="customer-select-all" /></th><th>编码 / 客户</th><th>联系人</th><th>电话</th><th class="num">销售单</th><th class="num">销售合计</th><th class="num">已收</th><th class="num">未收</th><th class="num">退货</th><th class="num">客户余额</th><th>状态</th><th class="row-actions">操作</th></tr></thead>
+    </div>
+
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">合作客户</span><span class="sp-money-v">${active} <em>家</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">销售合计</span><span class="sp-money-v">${money(totalSales)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">已收合计</span><span class="sp-money-v">${money(totalPaid)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">未收合计</span><span class="sp-money-v ${totalUnpaid ? 'is-due' : 'is-zero'}">${money(totalUnpaid)}</span></div>
+      <div class="sp-money-note">共 ${rows.length} 家客户</div>
+    </div>
+
+    <div class="sp-workbar">${tabs}</div>
+
+    <div class="sp-filter">${filterBarHTML('customer-table', customerFilterFields(), { searchPlaceholder: '客户名称 / 编码 / 联系人 / 电话' })}</div>
+
+    <section class="sp-card">
+      <div class="sp-card-top">
+        <span class="sp-card-meta" id="customer-count">共 ${rows.length} 家客户</span>
+        <span class="sp-card-meta sp-dim">勾选后可在底部批量停用 / 删除</span>
+      </div>
+      ${rows.length ? `<div class="table-wrap master-table-wrap"><table class="data-table metric-table table-dense sp-table" id="customer-table">
+        <colgroup><col style="width:34px"><col style="width:240px"><col><col style="width:120px"><col style="width:80px"><col style="width:110px"><col style="width:110px"><col style="width:110px"><col style="width:100px"><col style="width:110px"><col style="width:90px"><col style="width:88px"></colgroup>
+        <thead><tr><th class="col-check sp-fix-1"><input type="checkbox" id="customer-select-all" /></th><th class="sp-fix-2">编码 / 客户</th><th>联系人</th><th>电话</th><th class="num">销售单</th><th class="num">销售合计</th><th class="num">已收</th><th class="num">未收</th><th class="num">退货</th><th class="num">客户余额</th><th>状态</th><th class="col-ops sp-fix-end"></th></tr></thead>
         <tbody>${rows.map((c) => {
           const ledger = ledgers.get(c.id);
           const balance = ledger.balance;
           const tone = balance > 0.005 ? 'delta-plus' : (balance < -0.005 ? 'delta-minus' : 'muted');
           return `<tr data-id="${esc(c.id)}" data-search="${esc(`${c.code} ${c.name} ${c.contact} ${c.phone}`.toLowerCase())}" data-active="${c.active ? 'active' : 'inactive'}" data-sales="${ledger.salesAmount}" data-paid="${ledger.receivedAmount}" data-unpaid="${ledger.unpaid}" data-balance="${balance}" data-returns="${ledger.returnedAmount}" data-count="${ledger.salesCount}">
-            <td class="col-check"><input type="checkbox" class="customer-select" data-id="${esc(c.id)}" /></td>
-            <td><button class="link-btn" data-action="view-customer-statement" data-id="${esc(c.id)}" type="button"><span class="cell-title">${esc(c.name)}</span></button><div class="cell-sub code-text">${esc(c.code)}</div></td>
+            <td class="col-check sp-fix-1"><input type="checkbox" class="customer-select" data-id="${esc(c.id)}" /></td>
+            <td class="sp-fix-2"><button class="link-btn" data-action="view-customer-statement" data-id="${esc(c.id)}" type="button"><span class="cell-title">${esc(c.name)}</span></button><div class="cell-sub code-text">${esc(c.code)}</div></td>
             <td>${esc(c.contact) || '—'}</td><td class="mono">${esc(c.phone) || '—'}</td>
             <td class="num">${ledger.salesCount}</td>
-            <td class="num money">${money(ledger.salesAmount)}</td>
-            <td class="num money">${money(ledger.receivedAmount)}</td>
-            <td class="num money ${ledger.unpaid ? 'delta-minus' : 'muted'}">${money(ledger.unpaid)}</td>
-            <td class="num money ${ledger.returnedAmount ? 'delta-minus' : 'muted'}">${ledger.returnedAmount ? money(ledger.returnedAmount) : '—'}</td>
-            <td class="num money"><button class="link-btn" data-action="view-customer-balance" data-id="${esc(c.id)}" type="button" title="查看余额明细"><span class="strong ${tone}">${money(balance)}</span></button></td>
-            <td>${c.active ? '<span class="badge green">合作中</span>' : '<span class="badge gray">已停用</span>'}</td>
-            <td class="row-actions"><button class="icon-btn sm" data-action="view-customer-statement" data-id="${esc(c.id)}" title="客户详情">${icon('file', 14)}</button><button class="icon-btn sm" data-action="view-customer-balance" data-id="${esc(c.id)}" title="余额明细">${icon('wallet', 14)}</button><button class="icon-btn sm" data-action="edit-customer" data-id="${esc(c.id)}" title="编辑">${icon('edit', 14)}</button><button class="icon-btn sm" data-action="toggle-customer" data-id="${esc(c.id)}" title="${c.active ? '停用' : '启用'}">${icon(c.active ? 'minus' : 'check', 14)}</button><button class="icon-btn sm danger" data-action="delete-customer" data-id="${esc(c.id)}" title="删除">${icon('trash', 14)}</button></td>
+            <td class="num sp-amount">${money(ledger.salesAmount)}</td>
+            <td class="num sp-paid">${money(ledger.receivedAmount)}</td>
+            <td class="num ${ledger.unpaid ? 'sp-unpaid-none' : 'sp-paid'}">${money(ledger.unpaid)}</td>
+            <td class="num ${ledger.returnedAmount ? 'sp-unpaid-none' : 'sp-paid'}">${ledger.returnedAmount ? money(ledger.returnedAmount) : '—'}</td>
+            <td class="num"><button class="link-btn" data-action="view-customer-balance" data-id="${esc(c.id)}" type="button" title="查看余额明细"><span class="strong ${tone}">${money(balance)}</span></button></td>
+            <td><span class="badge ${c.active ? 'green' : 'gray'} dot">${c.active ? '合作中' : '已停用'}</span></td>
+            <td class="col-ops sp-fix-end"><div class="sp-ops">
+              <button class="sp-op" data-action="view-customer-statement" data-id="${esc(c.id)}" type="button" title="客户详情">${icon('file')}</button>
+              <button class="sp-op" data-action="view-customer-balance" data-id="${esc(c.id)}" type="button" title="余额明细">${icon('wallet')}</button>
+              <button class="sp-op" data-action="edit-customer" data-id="${esc(c.id)}" type="button" title="编辑">${icon('edit')}</button>
+              <button class="sp-op" data-action="toggle-customer" data-id="${esc(c.id)}" type="button" title="${c.active ? '停用' : '启用'}">${icon(c.active ? 'minus' : 'check')}</button>
+              <button class="sp-op" data-action="delete-customer" data-id="${esc(c.id)}" type="button" title="删除">${icon('trash')}</button>
+            </div></td>
           </tr>`;
         }).join('')}<tr id="customer-empty" hidden><td colspan="12" class="table-empty">没有匹配的客户</td></tr></tbody></table></div>` : emptyState('users', '还没有客户', '建立客户资料后，开销售单可以自动带出联系人和收货地址。', `<button class="btn primary" data-action="new-customer" type="button">${icon('plus')} 新增客户</button>`)}
+      ${masterBatchBarHTML('customer', 'customer-table', '客户')}
     </section>
   </div>`;
 }
@@ -402,6 +486,16 @@ function masterCheckedIds(kind) {
     .filter((box) => box.checked).map((box) => box.dataset.id);
 }
 
+function updateMasterBatchBar(kind) {
+  const cfg = MASTER_BATCH[kind];
+  const bar = document.getElementById(`${kind}-batch-bar`);
+  if (!bar) return;
+  const n = masterCheckedIds(kind).length;
+  bar.hidden = n === 0;
+  const info = document.getElementById(`${kind}-batch-info`);
+  if (info) info.innerHTML = `已选 <b>${n}</b> 个${cfg.noun}`;
+}
+
 async function batchToggleMaster(kind, active) {
   const cfg = MASTER_BATCH[kind];
   const ids = masterCheckedIds(kind);
@@ -468,12 +562,20 @@ document.addEventListener('change', (event) => {
     if (!table) return;
     table.querySelectorAll(`tbody tr[data-id]:not([hidden]) .${cls}`).forEach((box) => { box.checked = target.checked; });
     target.indeterminate = false;
+    updateMasterBatchBar(tableId.replace('-table', ''));
     return;
   }
   if (target.matches('.product-select, .supplier-select, .customer-select')) {
     const map = { 'product-select': ['product-table', 'product-select'], 'supplier-select': ['supplier-table', 'supplier-select'], 'customer-select': ['customer-table', 'customer-select'] };
     const [tableId, cls] = map[target.className.trim().split(/\s+/).find((x) => map[x])] || [];
     if (tableId) syncMasterSelectAll(tableId, document.querySelector(`#${tableId} thead input[type=checkbox]`), cls);
+    updateMasterBatchBar(tableId?.replace('-table', '') || '');
+  }
+});
+
+document.addEventListener('click', (event) => {
+  if (event.target.closest('[data-action="clear-row-selection"]')) {
+    setTimeout(() => ['product', 'supplier', 'customer'].forEach(updateMasterBatchBar), 0);
   }
 });
 
@@ -573,6 +675,14 @@ registerActions({
         catch (error) { toast(error.message, 'error'); }
       },
     });
+  },
+  'master-tab': (el) => {
+    const table = el.dataset.table || '';
+    setFilter(table, 'status', el.dataset.status || '');
+    if (table === 'product-table') applyProductFilters();
+    else if (table === 'supplier-table') applySupplierFilters();
+    else if (table === 'customer-table') applyCustomerFilters();
+    syncMasterTabs(table);
   },
   'product-batch-toggle': (el) => batchToggleMaster('product', el.dataset.active === '1'),
   'product-batch-delete': () => batchDeleteMaster('product'),
