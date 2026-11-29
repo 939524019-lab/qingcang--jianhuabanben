@@ -2016,7 +2016,7 @@ async function loadSaleTimeline(root) {
 
 function bindSaleDetailTabs(root = null) {
   // 详情现在有两种形态：老的抽屉（.modal.drawer）和整页（.sp-detail-card）
-  const scope = root || document.querySelector('.modal.drawer') || document.querySelector('.sp-detail-card');
+  const scope = root || document.querySelector('.sp-doc') || document.querySelector('.modal.drawer') || document.querySelector('.sp-detail-card');
   if (!scope) return;
   const setGroup = (selector, group) => {
     const el = scope.querySelector(selector);
@@ -2292,6 +2292,7 @@ export function renderSaleDetail(route) {
     badge: statusBadge('sale', sale.status),
     subtitle: `${esc(sale.customerName || '—')} · ${esc(sale.date)} · 制单 ${esc(sale.createdByName || '—')}`,
     backHref: '#/sales',
+    headActions: `<button class="btn" data-detail-tab="edit" type="button">${icon('edit')} 修改信息</button>`,
     body: parts.body,
     footer,
     className: 'sp-detail',

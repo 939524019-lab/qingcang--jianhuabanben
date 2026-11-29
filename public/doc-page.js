@@ -39,6 +39,7 @@ export function docPageHTML(opts = {}) {
     subtitle = '',
     backHref = '',
     backText = '返回列表',
+    headActions = '',
     infoBar = '',
     tabs = '',
     body = '',
@@ -54,7 +55,7 @@ export function docPageHTML(opts = {}) {
         <h2 class="sp-doc-title">${title}${badge ? ` ${badge}` : ''}</h2>
         ${subtitle ? `<p class="sp-doc-sub">${subtitle}</p>` : ''}
       </div>
-      ${backHref ? `<div class="sp-doc-head-actions"><button class="btn ghost" data-nav="${esc(backHref)}" type="button">${esc(backText)}</button></div>` : ''}
+      ${(backHref || headActions) ? `<div class="sp-doc-head-actions">${headActions}${backHref ? `<button class="btn ghost" data-nav="${esc(backHref)}" type="button">${esc(backText)}</button>` : ''}</div>` : ''}
     </div>
 
     <div class="sp-doc-card${scrollBody ? '' : ' no-scroll'}">

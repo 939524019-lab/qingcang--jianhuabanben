@@ -787,3 +787,59 @@ body.sp-cell-dragging .sp-page #sale-table tbody td { cursor: cell; }
   .sp-page .doc-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sp-page .doc-kv-item.span-3, .sp-page .doc-kv-item.span-4 { grid-column: span 2; }
 }
+/* ---------- 单据页宽度：不占满整屏（用户要求「排布再小一点」） ---------- */
+.view:has(.sp-doc) { padding-left: 24px; padding-right: 24px; }
+.sp-page.sp-doc { max-width: 1180px; margin: 0 auto; }
+
+/* ---------- 表单页：密集化（4 列栅格、紧凑字段） ---------- */
+.sp-page.sp-doc-form .order-layout { grid-template-columns: minmax(0, 1fr) 296px; gap: 12px; }
+.sp-page.sp-doc-form .order-main { gap: 10px; }
+.sp-page.sp-doc-form .doc-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.sp-page.sp-doc-form .doc-meta .field:last-child { grid-column: span 2; }
+.sp-page.sp-doc-form .form-grid.cols-2 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.sp-page.sp-doc-form .form-grid.cols-2 .span-all { grid-column: span 4; }
+.sp-page.sp-doc-form .form-grid.cols-2 > .field:not(.span-all) { grid-column: span 2; }
+.sp-page.sp-doc-form .field label { font-size: 11.5px; }
+.sp-page.sp-doc-form .field input,
+.sp-page.sp-doc-form .field select,
+.sp-page.sp-doc-form .field textarea { height: 30px; min-height: 30px; font-size: 12.5px; padding: 0 8px; }
+.sp-page.sp-doc-form .field textarea { height: auto; min-height: 54px; padding: 6px 8px; }
+.sp-page.sp-doc-form .card-head { padding: 10px 14px 6px; }
+.sp-page.sp-doc-form .card-head .card-title { font-size: 13.5px; }
+.sp-page.sp-doc-form .card-body { padding: 8px 14px 12px; }
+.sp-page.sp-doc-form .line-table input { height: 28px; font-size: 12.5px; }
+.sp-page.sp-doc-form .summary-body { padding: 10px 14px; }
+.sp-page.sp-doc-form .summary-row,
+.sp-page.sp-doc-form .total-qty-line { font-size: 12px; padding: 3px 0; }
+
+/* ---------- 详情页：网格里可直接编辑 ---------- */
+.sp-page .doc-kv-v input,
+.sp-page .doc-kv-v select {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--sp-ink);
+  padding: 0 4px;
+}
+.sp-page .doc-kv-v input:hover,
+.sp-page .doc-kv-v select:hover { border-color: var(--sp-line); background: #fff; }
+.sp-page .doc-kv-v input:focus,
+.sp-page .doc-kv-v select:focus {
+  outline: none;
+  border-color: var(--sp-brand-line);
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(35, 145, 103, .12);
+}
+.sp-page .doc-kv-v input[readonly] { color: var(--sp-muted); }
