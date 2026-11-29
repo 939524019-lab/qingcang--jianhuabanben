@@ -44,15 +44,16 @@ const isAddressLike = (t) => /(省|市|区|县|镇|乡|村|路|街|道|巷|号|�
 /**
  * 把一整段粘贴文本解析成候选行。
  * @param {string} text
- * @returns {Array<{no:string, courier:string, name:string, phone:string, raw:string}>}
+ * @returns {Array<{no:string, courier:string, name:string, phone:string, raw:string, lineNo:number}>}
  */
 export function parseTrackingText(text) {
+  // 记下原始行号：弹窗里要显示「来自粘贴第 N 行」，空行/表头不影响定位
   const lines = String(text || '')
-    .split(/[\r\n]+/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+    .split(/\r\n|\r|\n/)
+    .map((line, index) => ({ text: line.trim(), lineNo: index + 1 }))
+    .filter((x) => x.text);
   const out = [];
-  for (const line of lines) {
+  for (const { text: line, lineNo } of lines) {
     // 单号：字母 + 数字组合，至少 8 位（够宽松，兼容各家格式）
     const noMatch = line.match(/[A-Za-z]{1,6}\d{6,}|\d{10,}/);
     if (!noMatch) continue;
@@ -66,7 +67,7 @@ export function parseTrackingText(text) {
       .split(/[\s,，;；、|]+/)
       .filter(Boolean);
     const name = rest.find((t) => NAME_RE.test(t) && !isAddressLike(t)) || '';
-    out.push({ no, courier: courierOf(no), name, phone, raw: line });
+    out.push({ no, courier: courierOf(no), name, phone, raw: line, lineNo });
   }
   return out;
 }

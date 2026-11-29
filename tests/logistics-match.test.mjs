@@ -36,6 +36,13 @@ test('解析粘贴文本：只有单号 / 带姓名 / 带电话 / 带地址', ()
   assert.equal(rows[3].name, '赵叶', '地址不能当成姓名');
 });
 
+test('行号按原始粘贴行算（空行也占号），供弹窗显示「来自粘贴第 N 行」', () => {
+  const rows = parseTrackingText('表头说明\nSF15174254\n\nSF15174253 林灿灿');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].lineNo, 2);
+  assert.equal(rows[1].lineNo, 4);
+});
+
 test('姓名 + 电话能自动配上', () => {
   const cands = parseTrackingText('SF15174254 西西 15958030597\nSF15174253 林灿灿 19011209331');
   const r = assignTrackingToPackages(cands, packagesSimple);

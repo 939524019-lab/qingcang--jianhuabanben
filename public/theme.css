@@ -852,3 +852,64 @@ body.sp-cell-dragging .sp-page .sp-table tbody td { cursor: cell; }
 .sp-page #purchase-list-body { display: flex; flex-direction: column; }
 .sp-page #purchase-list-body .table-wrap { max-height: calc(100vh - 470px); min-height: 260px; overflow: auto; border-radius: 0; }
 .sp-page #purchase-table.metric-table td.sp-fix-2 { border-right: 1px solid var(--sp-grid); }
+/* ===========================================================================
+   物流 / 包裹：发货清单（设计稿 10 列）+ 分配物流单号弹窗
+   =========================================================================== */
+.sp-page #package-body .table-wrap {
+  max-height: calc(100vh - 470px); min-height: 240px; overflow: auto;
+}
+@media (max-height: 820px) {
+  .sp-page #package-body .table-wrap { max-height: calc(100vh - 380px); }
+}
+.sp-page #package-table.metric-table { table-layout: fixed; }
+.sp-page #package-table.metric-table td {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sp-page #package-table .sp-seq { text-align: right; color: var(--sp-dim); font-variant-numeric: tabular-nums; }
+.sp-page #package-table .sp-receiver { color: var(--sp-ink); }
+.sp-page #package-table .sp-items { color: var(--sp-ink-2); }
+.sp-page #package-table .sp-items-inner { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.sp-page #package-table .sp-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-page #package-table .sp-x { flex: none; margin-left: auto; color: var(--sp-muted); font-variant-numeric: tabular-nums; }
+.sp-page #package-table .sp-address { color: var(--sp-ink-2); font-size: 12px; }
+
+/* 分配弹窗：760px，正文按设计稿的表格式排布 */
+.modal.assign-modal { max-width: 760px; }
+.modal.assign-modal .modal-body { padding: 12px 18px 6px; display: flex; flex-direction: column; gap: 10px; }
+.modal.assign-modal .modal-body .field { margin: 0; }
+.modal.assign-modal .modal-body textarea { min-height: 62px; font-family: inherit; }
+.assign-hint { font-size: 11.5px; color: #78857d; align-self: center; }
+.assign-wrap {
+  border: 1px solid #e4e9e4; border-radius: 6px; overflow: auto; max-height: 46vh; margin-top: 2px;
+}
+.assign-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.assign-table th {
+  height: 32px; padding: 0 8px; text-align: left; font-size: 11.5px; font-weight: 600;
+  color: #78857d; background: #f6f8f6; border-bottom: 1px solid #e4e9e4; border-right: 1px solid #e9ece9; white-space: nowrap;
+}
+.assign-table td {
+  height: 42px; padding: 5px 8px; border-bottom: 1px solid #e9ece9; border-right: 1px solid #e9ece9;
+  font-size: 12.5px; color: #3f4c46; vertical-align: middle;
+}
+.assign-table th:last-child, .assign-table td:last-child { border-right: 0; }
+.assign-table tbody tr:last-child td { border-bottom: 0; }
+.assign-table .assign-no { font-weight: 600; color: #16211d; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.assign-table .assign-no small { display: block; font-weight: 400; color: #78857d; font-size: 11px; margin-top: 1px; }
+.assign-table .assign-to-cell { display: flex; align-items: center; gap: 8px; }
+.assign-table .assign-to { min-width: 0; }
+.assign-table .assign-to-name { color: #3f4c46; }
+.assign-table .assign-to small {
+  display: block; color: #78857d; font-size: 11px; margin-top: 1px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px;
+}
+.assign-table .assign-pick, .assign-table .assign-courier {
+  height: 28px; max-width: 100%; padding: 0 6px; border: 1px solid #f1dcbb; border-radius: 4px;
+  background: #fff; color: #9a5b06; font-size: 12px;
+}
+.assign-table .assign-pick.is-empty { border-color: #f1dcbb; color: #9a5b06; }
+.assign-table .assign-pick option, .assign-table .assign-courier option { color: #16211d; }
+.assign-table .assign-change {
+  flex: none; margin-left: auto; font-size: 11.5px; opacity: 0; transition: opacity .12s ease;
+}
+.assign-table tbody tr:hover .assign-change, .assign-table tbody tr:focus-within .assign-change { opacity: 1; }
+.assign-table .assign-none { color: #9a5b06; font-size: 11.5px; }
