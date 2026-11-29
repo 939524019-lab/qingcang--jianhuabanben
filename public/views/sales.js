@@ -202,15 +202,23 @@ function saleRowHTML(s) {
   const custTitle = supplierName ? `客户：${s.customerName}　供应商：${supplierName}` : `客户：${s.customerName}`;
   const tracking = String(s.trackingNo || '').trim();
   const courier = String(s.shippingCompany || '').trim();
-  const logi = (courier || tracking)
-    ? `${courier ? `<span class="sp-courier">${esc(courier)}</span>` : ''}${tracking ? `<button class="sp-track mono" data-action="copy-value" data-value="${esc(tracking)}" type="button" title="点击复制物流单号">${esc(tracking)}</button>` : ''}`
+  const createdAt = String(s.createdAt || '');
+  const atFull = dateTime(createdAt) || String(s.date || '');
+  const atShort = atFull ? atFull.slice(5) : '—';
+  // 补单/倒填的业务日期与录入时间不在同一天时，悬停说明清楚，不藏信息
+  const atTitle = (createdAt && s.date && atFull.slice(0, 10) !== s.date)
+    ? `下单时间 ${atFull} · 业务日期 ${s.date}`
+    : `下单时间 ${atFull}`;
+  const courierCell = courier ? esc(courier) : '<span class="sp-dash">—</span>';
+  const trackingCell = tracking
+    ? `<button class="sp-track mono" data-action="copy-value" data-value="${esc(tracking)}" type="button" title="点击复制物流单号">${esc(tracking)}</button>`
     : `<span class="sp-dash">${closed ? '—' : '待填写'}</span>`;
   const unpaidCell = unpaid > 0 ? money(unpaid) : '<span class="sp-dash">—</span>';
   const payTone = unpaid > 0 ? (Number(s.received) > 0 ? 'sp-unpaid sp-unpaid-part' : 'sp-unpaid sp-unpaid-none') : 'sp-paid';
-  return `<tr class="sale-row" data-id="${esc(s.id)}" data-no="${esc(s.no)}" data-customer="${esc(s.customerName)}" data-contact="${esc(s.contact || '')}" data-freight="${s.freight || 0}" data-qty="${rowQty}" data-price="${rowQty ? (amount / rowQty).toFixed(2) : 0}" data-status="${esc(s.status)}" data-pay="${esc(pay.key || '')}" data-date="${esc(s.date)}" data-amount="${esc(String(s.totalAmount))}" data-unpaid="${esc(String(pay.unpaid))}" data-by="${esc(s.createdByName || '')}" data-search="${esc(search)}">
+  return `<tr class="sale-row" data-id="${esc(s.id)}" data-no="${esc(s.no)}" data-customer="${esc(s.customerName)}" data-contact="${esc(s.contact || '')}" data-freight="${s.freight || 0}" data-qty="${rowQty}" data-price="${rowQty ? (amount / rowQty).toFixed(2) : 0}" data-status="${esc(s.status)}" data-pay="${esc(pay.key || '')}" data-date="${esc(s.date)}" data-amount="${esc(String(s.totalAmount))}" data-unpaid="${esc(String(pay.unpaid))}" data-by="${esc(s.createdByName || '')}" data-at="${esc(createdAt)}" data-search="${esc(search)}">
     <td class="col-check sp-fix-1"><input type="checkbox" class="sale-select" data-id="${esc(s.id)}" ${selectedSaleIds.has(s.id) ? 'checked' : ''}  /></td>
     <td class="sp-fix-2 sp-no-cell"><button class="sp-expand" data-action="toggle-sale-children" data-id="${esc(s.id)}" type="button" title="展开供应商子单">▸</button><button class="link-btn code-text sp-no" data-action="view-sale" data-id="${esc(s.id)}" type="button">${esc(s.no)}</button></td>
-    <td class="sp-date" title="${esc(s.date)}">${esc(String(s.date || '').slice(5))}</td>
+    <td class="sp-at mono" title="${esc(atTitle)}">${esc(atShort)}</td>
     <td class="sp-cust" title="${esc(custTitle)}">${esc(s.customerName || '—')}</td>
     <td class="sp-contact" title="${esc(s.contact || '')}">${esc(s.contact || '—')}</td>
     <td class="sp-items" title="${esc(itemText)}">${esc(itemText)}</td>
@@ -219,7 +227,8 @@ function saleRowHTML(s) {
     <td class="num sp-freight">${freight > 0 ? money(freight) : '<span class="sp-dash">—</span>'}</td>
     <td class="num ${payTone}">${unpaidCell}</td>
     <td class="sp-status">${statusBadge('sale', s.status)}${s.status === 'partial' ? `<span class="sp-sub">已发 ${qty(shippedQty)}/${qty(rowQty)}</span>` : ''}${s.auditStatus === 'pending' ? `<span class="sp-flag" title="${esc((s.auditReasons || []).join('；'))}">待审核</span>` : ''}</td>
-    <td class="sp-logi">${logi}</td>
+    <td class="sp-courier">${courierCell}</td>
+    <td class="sp-tracking">${trackingCell}</td>
     <td class="sp-by" title="${esc(s.createdByName || '')}">${esc(s.createdByName || '—')}</td>
     <td class="col-ops sp-fix-end">${saleRowOpsHTML(s)}</td>
   </tr>`;
@@ -237,8 +246,8 @@ function serverPagerHTML(total, page, pages) {
 function saleTableHTML(bodyHTML, emptyHidden = true) {
   return `<div class="table-wrap"><table class="data-table metric-table table-dense sp-table" id="sale-table">
     <colgroup>${SALE_COLUMNS.map((c) => `<col data-col="${c.key}" />`).join('')}</colgroup>
-    <thead><tr><th class="col-check sp-fix-1"><input type="checkbox" id="sale-check-all" title="全选本页未收清的单" /></th><th class="sp-fix-2 sortable" data-sort="no">单号</th><th class="sortable" data-sort="date">日期</th><th class="sortable" data-sort="customer">客户</th><th class="sortable" data-sort="contact">联系人</th><th>商品</th><th class="num sortable" data-sort="qty">数量</th><th class="num sortable" data-sort="amount">金额</th><th class="num sortable" data-sort="freight">运费</th><th class="num sortable" data-sort="unpaid">待收</th><th class="sortable" data-sort="status">状态</th><th>物流</th><th class="sortable" data-sort="by">制单</th><th class="col-ops sp-fix-end"></th></tr></thead>
-    <tbody>${bodyHTML}<tr id="sale-empty" ${emptyHidden ? 'hidden' : ''}><td colspan="14" class="table-empty">没有符合筛选条件的销售单</td></tr></tbody>
+    <thead><tr><th class="col-check sp-fix-1"><input type="checkbox" id="sale-check-all" title="全选本页未收清的单" /></th><th class="sp-fix-2 sortable" data-sort="no">单号</th><th class="sortable" data-sort="at">下单时间</th><th class="sortable" data-sort="customer">客户</th><th class="sortable" data-sort="contact">联系人</th><th>商品</th><th class="num sortable" data-sort="qty">数量</th><th class="num sortable" data-sort="amount">金额</th><th class="num sortable" data-sort="freight">运费</th><th class="num sortable" data-sort="unpaid">待收</th><th class="sortable" data-sort="status">状态</th><th>物流名称</th><th>物流单号</th><th class="sortable" data-sort="by">制单</th><th class="col-ops sp-fix-end"></th></tr></thead>
+    <tbody>${bodyHTML}<tr id="sale-empty" ${emptyHidden ? 'hidden' : ''}><td colspan="15" class="table-empty">没有符合筛选条件的销售单</td></tr></tbody>
   </table></div>`;
 }
 
@@ -449,10 +458,11 @@ document.addEventListener('click', (event) => {
 
 /** 列顺序：可在「列设置」里调整并保存，刷新后保留 */
 const SALE_COLUMNS = [
-  { key: 'check', label: '勾选' }, { key: 'no', label: '单号' }, { key: 'date', label: '日期' },
+  { key: 'check', label: '勾选' }, { key: 'no', label: '单号' }, { key: 'at', label: '下单时间' },
   { key: 'customer', label: '客户' }, { key: 'contact', label: '联系人' }, { key: 'items', label: '商品' },
   { key: 'qty', label: '数量' }, { key: 'amount', label: '金额' }, { key: 'freight', label: '运费' },
-  { key: 'unpaid', label: '待收' }, { key: 'status', label: '状态' }, { key: 'logi', label: '物流' },
+  { key: 'unpaid', label: '待收' }, { key: 'status', label: '状态' },
+  { key: 'courier', label: '物流名称' }, { key: 'tracking', label: '物流单号' },
   { key: 'by', label: '制单' }, { key: 'ops', label: '操作' },
 ];
 const SALE_COL_KEY = 'qc-sale-columns';
@@ -460,7 +470,14 @@ function loadColumnOrder() {
   try {
     const saved = JSON.parse(localStorage.getItem(SALE_COL_KEY) || '[]');
     const keys = SALE_COLUMNS.map((c) => c.key);
-    const clean = saved.filter((k) => keys.includes(k));
+    // 老用户保存过的顺序要跟着列改版走：
+    // 「日期」→「下单时间」、「物流」→「物流名称 + 物流单号」，就地替换、不丢位置
+    let clean = saved.flatMap((k) => {
+      if (k === 'date') return ['at'];
+      if (k === 'logi') return ['courier', 'tracking'];
+      return keys.includes(k) ? [k] : [];
+    });
+    clean = [...new Set(clean)];
     // 老用户保存过列顺序时，把新加的「联系人」插到「客户」后面
     if (clean.length && !clean.includes('contact')) {
       const idx = clean.indexOf('customer');
@@ -622,8 +639,8 @@ document.addEventListener('click', (event) => {
 const COL_WIDTH_KEY = 'qc-sale-col-widths-v2';
 const ROW_HEIGHT_KEY = 'qc-sale-row-height';
 const DEFAULT_COL_WIDTHS = {
-  check: 34, no: 136, date: 66, customer: 160, contact: 58, items: 142, qty: 46, amount: 84,
-  freight: 56, unpaid: 66, status: 80, logi: 130, by: 46, ops: 92,
+  check: 34, no: 134, at: 104, customer: 158, contact: 56, items: 134, qty: 44, amount: 82,
+  freight: 54, unpaid: 64, status: 78, courier: 68, tracking: 110, by: 44, ops: 88,
 };
 let colWidths = (() => {
   try { return { ...DEFAULT_COL_WIDTHS, ...(JSON.parse(localStorage.getItem(COL_WIDTH_KEY) || '{}') || {}) }; }
@@ -779,10 +796,12 @@ function returnSaleRowHTML(r) {
   const full = r.type ? r.type === 'full' : r.saleStatus === 'returned';
   const contact = r.saleContact || r.contact || '';
   const itemText = items.length ? items.map((i) => `${i.name}×${i.qty}`).join('、') : '仅退运费';
-  return `<tr class="return-row" data-return="1" data-return-id="${esc(r.id)}" data-no="${esc(r.no)}" data-customer="${esc(r.customerName || '')}" data-contact="${esc(contact)}" data-freight="${r.freight || 0}" data-qty="${qtySum}" data-price="0" data-status="returned" data-pay="returned" data-date="${esc(r.date)}" data-amount="${amount}" data-unpaid="0" data-by="${esc(r.by || '')}" data-search="${esc(`${r.no} ${r.originalSaleNo || ''} ${r.customerName || ''} ${itemText}`.toLowerCase())}">
+  const atRaw = String(r.at || r.createdAt || '');
+  const atFull = dateTime(atRaw) || String(r.date || '');
+  return `<tr class="return-row" data-return="1" data-return-id="${esc(r.id)}" data-no="${esc(r.no)}" data-customer="${esc(r.customerName || '')}" data-contact="${esc(contact)}" data-freight="${r.freight || 0}" data-qty="${qtySum}" data-price="0" data-status="returned" data-pay="returned" data-date="${esc(r.date)}" data-amount="${amount}" data-unpaid="0" data-by="${esc(r.by || '')}" data-at="${esc(atRaw)}" data-search="${esc(`${r.no} ${r.originalSaleNo || ''} ${r.customerName || ''} ${itemText}`.toLowerCase())}">
     <td class="col-check sp-fix-1"></td>
     <td class="sp-fix-2 sp-no-cell"><button class="link-btn code-text sp-no" data-action="view-return-detail" data-id="${esc(r.id)}" type="button">${esc(r.no)}</button></td>
-    <td class="sp-date" title="${esc(r.date)}">${esc(String(r.date || '').slice(5))}</td>
+    <td class="sp-at mono" title="${esc(atFull)}">${esc(atFull ? atFull.slice(5) : '—')}</td>
     <td class="sp-cust" title="${esc(r.customerName || '')}">${esc(r.customerName || '—')}</td>
     <td class="sp-contact">${esc(contact || '—')}</td>
     <td class="sp-items" title="${esc(itemText)}">${esc(itemText)}</td>
@@ -791,7 +810,8 @@ function returnSaleRowHTML(r) {
     <td class="num sp-freight">${r.freight ? money(r.freight) : '<span class="sp-dash">—</span>'}</td>
     <td class="num sp-paid"><span class="sp-dash">—</span></td>
     <td class="sp-status"><span class="badge red">${full ? '整单退货' : '部分退货'}</span></td>
-    <td class="sp-logi"><span class="sp-dash">—</span></td>
+    <td class="sp-courier"><span class="sp-dash">—</span></td>
+    <td class="sp-tracking"><span class="sp-dash">—</span></td>
     <td class="sp-by">${esc(r.by || '—')}</td>
     <td class="col-ops sp-fix-end"></td>
   </tr>`;
@@ -893,7 +913,7 @@ export function renderSales() {
         <div class="sp-pager-top" id="sale-table-pager-top" hidden></div>
       </div>
       <div id="sale-list-body">${paging
-        ? saleTableHTML('<tr id="sale-loading"><td colspan="14" class="table-empty">正在加载销售单…</td></tr>')
+        ? saleTableHTML('<tr id="sale-loading"><td colspan="15" class="table-empty">正在加载销售单…</td></tr>')
         : (sales.length || returns.length
           ? saleTableHTML(`${sales.map(saleRowHTML).join('')}${returns.map(returnSaleRowHTML).join('')}`)
           : saleEmptyHTML())}</div>
@@ -2699,7 +2719,7 @@ async function toggleSaleChildren(el) {
       <td><span class="badge ${f.status === 'signed' ? 'green' : f.status === 'shipped' ? 'blue' : 'amber'}">${esc(fStatus[f.status] || f.status || '待处理')}</span></td>
     </tr>`;
   }).join('');
-  row.insertAdjacentHTML('afterend', `<tr class="sale-children"><td colspan="14"><div class="table-wrap" style="margin:6px 0"><table class="data-table" style="background:var(--surface-2)"><thead><tr><th>供应商</th><th>履约子单</th><th>商品 / 数量</th><th>采购单</th><th>包裹</th><th>子单状态</th></tr></thead><tbody>${children || '<tr><td colspan="6" class="table-empty">这张单还没有供应商子单</td></tr>'}</tbody></table></div></td></tr>`);
+  row.insertAdjacentHTML('afterend', `<tr class="sale-children"><td colspan="15"><div class="table-wrap" style="margin:6px 0"><table class="data-table" style="background:var(--surface-2)"><thead><tr><th>供应商</th><th>履约子单</th><th>商品 / 数量</th><th>采购单</th><th>包裹</th><th>子单状态</th></tr></thead><tbody>${children || '<tr><td colspan="6" class="table-empty">这张单还没有供应商子单</td></tr>'}</tbody></table></div></td></tr>`);
   el.textContent = '▾';
   applyColumnOrder?.();
 }
