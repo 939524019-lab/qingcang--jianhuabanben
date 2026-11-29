@@ -5,6 +5,7 @@ import {
 } from './ui.js';
 import { renderDashboard } from './views/dashboard.js';
 import { applySaleFilters, renderSales, renderSaleForm, renderSaleDetail } from './views/sales.js';
+import { renderReturnDetail } from './views/returns.js';
 import { renderPurchases, renderPurchaseForm, applyPurchaseFilters } from './views/purchases.js';
 import { renderPurchaseReturns, setPurchaseReturnStatus } from './views/purchase-returns.js';
 import { renderNotifications } from './views/notifications.js';
@@ -286,8 +287,8 @@ function slimRouteGuard(route) {
       .catch((error) => { loadingPage = false; loadingScreen(`加载失败：${error.message}`); });
     return true;
   }
-  if ((route.name === 'sales' || route.name === 'purchases') && ['edit', 'view'].includes(route.sub) && route.id) {
-    const kind = route.name === 'sales' ? 'sales' : 'purchases';
+  if ((route.name === 'sales' || route.name === 'purchases' || route.name === 'returns') && ['edit', 'view'].includes(route.sub) && route.id) {
+    const kind = route.name === 'sales' ? 'sales' : route.name === 'returns' ? 'returnOrders' : 'purchases';
     const cached = (store.state?.[kind] || []).some((x) => x.id === route.id);
     if (cached) return false;
     if (loadingPage) return true;
@@ -505,7 +506,7 @@ function renderView(route) {
     case 'ledger': return renderLedger();
     case 'reports': return renderReports();
     case 'receipts': return renderReceipts();
-    case 'returns': return renderReturns();
+    case 'returns': return route.sub === 'view' ? renderReturnDetail(route) : renderReturns();
     case 'team': return renderTeam();
     default: return renderDashboard();
   }

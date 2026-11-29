@@ -5,6 +5,7 @@ import { openSaleDetail } from './sales.js';
 import { filterBarHTML, getFilterState, renderChips } from '../filters.js';
 import { downloadCSV } from '../csv.js';
 import { openSavedViews } from '../saved-views.js';
+import { docPageHTML, docKVHTML } from '../doc-page.js';
 
 const selectedReturns = new Set();
 const selectedReturnAmount = new Map();
@@ -236,31 +237,50 @@ async function deleteReturnConfirm(id) {
 async function openReturnDetail(id) {
   const r = await store.doc('returnOrders', id);
   if (!r) { toast('退货单不存在或已被删除', 'warn'); return; }
-  // doc 已把关联销售单并入 state.sales；原单号优先用关联单据上的
+  appHooks.navigate(`#/returns/view/${r.id}`, true);
+}
+
+/** 退货单详情整页（单据页模板，和销售单详情同一套骨架） */
+export function renderReturnDetail(route) {
+  const id = String(route.id || '');
+  const r = (store.state.returnOrders || []).find((x) => x.id === id);
+  if (!r) {
+    return `<div class="section-stack sp-page"><div class="card"><div class="card-body">退货单不存在或已被删除。</div></div></div>`;
+  }
   const originalSale = (store.state.sales || []).find((s) => s.id === r.originalSaleId) || null;
   const originalSaleNo = originalSale?.no || r.originalSaleNo || '';
   const items = r.items || [];
-  openModal({
-    title: `退货单 · ${r.no}`,
-    subtitle: `${r.date} · ${r.customerName || '—'} · 原销售单 ${originalSaleNo || '—'}`,
-    size: 'lg',
-    body: `<div class="detail-info-grid">
-      <div class="info-row"><span>退货单号</span><strong class="mono">${esc(r.no)}</strong></div>
-      <div class="info-row"><span>退货日期</span><strong>${esc(r.date)}</strong></div>
-      <div class="info-row"><span>客户</span><strong>${esc(r.customerName || '—')}</strong></div>
-      <div class="info-row"><span>原销售单</span><strong class="mono">${esc(originalSaleNo || '—')}</strong></div>
-      <div class="info-row"><span>操作人</span><strong>${esc(r.by || '—')}</strong></div>
-      <div class="info-row"><span>退款单号</span><strong>${esc(r.refundNo || '—')}</strong></div>
-      <div class="info-row"><span>退款差额</span><strong>${money(r.refundShortfall || 0)}</strong></div>
-      <div class="info-row"><span>退货原因</span><strong>${esc(r.reason || '—')}</strong></div>
-    </div>
-    <div class="table-wrap" style="margin-top:8px"><table class="data-table"><thead><tr><th>商品</th><th class="num">单价</th><th class="num">数量</th><th class="num">金额</th></tr></thead><tbody>
-      ${items.length ? items.map((i) => `<tr><td>${esc(i.name)}<div class="cell-sub code-text">${esc(i.code || '')}</div></td><td class="num">${money(i.unitPrice)}</td><td class="num">${qty(i.qty)}</td><td class="num">${money(i.amount)}</td></tr>`).join('') : '<tr><td colspan="4" class="table-empty">仅退运费</td></tr>'}
-    </tbody></table></div>
-    <div class="summary-row"><span>退货入账</span><strong class="delta-plus">+${money(-r.amount)}</strong></div>
-    <div class="summary-row"><span>退货运费</span><strong>${money(r.freight || 0)}</strong></div>
-    <div class="report-note">退货金额计入客户余额，不自动退款；如需退款请到「客户余额」做现金退款。</div>`,
-    footer: `<button class="btn" data-action="close-modal" type="button">关闭</button>${r.originalSaleId ? `<button class="btn primary" data-action="open-return-sale" data-sale-id="${esc(r.originalSaleId)}" type="button">查看原销售单</button>` : ''}`,
+  const typeLabel = (r.type ? r.type === 'full' : r.saleStatus === 'returned') ? '整单退货' : '部分退货';
+  const tone = typeLabel === '整单退货' ? 'gray' : 'amber';
+  const rows = items.length
+    ? items.map((i) => `<tr><td>${esc(i.name)}<div class="cell-sub code-text">${esc(i.code || '')}</div></td><td class="num">${money(i.unitPrice)}</td><td class="num">${qty(i.qty)}</td><td class="num">${money(i.amount)}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="table-empty">仅退运费</td></tr>';
+  return docPageHTML({
+    title: esc(r.no),
+    badge: `<span class="badge ${tone}">${esc(typeLabel)}</span>`,
+    subtitle: `${esc(r.customerName || '—')} · ${esc(r.date)} · 原销售单 ${esc(originalSaleNo || '—')}`,
+    backHref: '#/returns',
+    body: `${docKVHTML([
+      { label: '退货单号', value: `<strong class="mono">${esc(r.no)}</strong>` },
+      { label: '退货日期', value: esc(r.date) },
+      { label: '客户', value: esc(r.customerName || '—'), span: 2 },
+      { label: '原销售单', value: `<span class="mono">${esc(originalSaleNo || '—')}</span>` },
+      { label: '操作人', value: esc(r.by || '—') },
+      { label: '退款单号', value: r.refundNo ? `<span class="mono">${esc(r.refundNo)}</span>` : '—' },
+      { label: '退款差额', value: money(r.refundShortfall || 0) },
+      { label: '退货原因', value: esc(r.reason || '—'), span: 4 },
+    ])}
+    <div class="doc-grid-title">退货商品</div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>商品</th><th class="num">单价</th><th class="num">数量</th><th class="num">金额</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="doc-grid-title">金额</div>
+    ${docKVHTML([
+      { label: '退货入账', value: `<strong class="delta-plus">+${money(-r.amount)}</strong>` },
+      { label: '退货运费', value: money(r.freight || 0) },
+      { label: '退款差额', value: money(r.refundShortfall || 0) },
+      { label: '处理方式', value: '计入客户余额，不自动退款' },
+    ])}
+    <div class="report-note">退货金额计入客户余额；如需退款，请到「客户余额」做现金退款。</div>`,
+    footer: `${r.originalSaleId ? `<button class="btn" data-action="open-return-sale" data-sale-id="${esc(r.originalSaleId)}" type="button">查看原销售单</button>` : ''}<button class="btn ghost" data-nav="#/returns" type="button">返回列表</button>`,
   });
 }
 
