@@ -256,12 +256,24 @@ function packageTabsHTML() {
 
 export function renderPackages() {
   const stats = packageStatSnapshot();
-  return `<div class="section-stack">
-    <section class="stat-grid compact-stat-grid">
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">包裹</span><span class="stat-icon">${icon('box', 17)}</span></div><div class="stat-value" id="package-stat-total">${stats.total}</div><div class="stat-foot" id="package-stat-total-foot">待发 ${stats.pending} · 已发 ${stats.shipped}</div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">已签收</span><span class="stat-icon green">${icon('check', 17)}</span></div><div class="stat-value" id="package-stat-signed">${stats.signed}</div><div class="stat-foot" id="package-stat-signed-foot">异常 ${stats.exception}</div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">地址组</span><span class="stat-icon">${icon('users', 17)}</span></div><div class="stat-value" id="package-stat-groups">${stats.groups}</div><div class="stat-foot">按收件人+电话+地址聚合（只读）</div></div>
-    </section>
+  return `<div class="section-stack sp-page">
+    <div class="sp-head">
+      <div class="sp-head-text"><h2>物流 / 包裹</h2><p>按单号批量分配；今天要发哪些、卡在哪，一眼看完</p></div>
+      <div class="sp-head-actions">
+        <button class="btn" data-action="package-logistics-import" type="button">${icon('upload')} 补录物流</button>
+        <button class="btn" data-action="export-packages" type="button">${icon('download')} 导出</button>
+        <button class="btn ghost" data-action="package-saved-views" type="button">${icon('search')} 视图</button>
+      </div>
+    </div>
+
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">包裹</span><span class="sp-money-v" id="package-stat-total">${stats.total}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">待发</span><span class="sp-money-v ${Number(stats.pending) > 0 ? 'is-due' : 'is-zero'}" id="package-stat-pending">${stats.pending}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">已发</span><span class="sp-money-v" id="package-stat-shipped">${stats.shipped}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">已签收</span><span class="sp-money-v" id="package-stat-signed">${stats.signed}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">异常</span><span class="sp-money-v ${Number(stats.exception) > 0 ? 'is-due' : 'is-zero'}" id="package-stat-exception">${stats.exception}</span></div>
+      <div class="sp-money-note" id="package-stat-total-foot">地址组 ${stats.groups} 个 · 按收件人+电话+地址聚合</div>
+    </div>
     ${packageTabsHTML()}
     <section class="card">
       <div class="card-head"><div><h3 class="card-title">供应商直发包裹</h3><p class="card-sub">供应商直发后自动生成；查看物流、签收、异常；漏登记可补录</p></div><div class="toolbar-right"><button class="btn ghost" data-action="package-saved-views" type="button">${icon('search')} 视图</button><button class="btn" data-action="export-packages" type="button">${icon('download')} 导出</button><button class="btn" data-action="package-logistics-import" type="button">${icon('upload')} 补录物流</button></div></div>
