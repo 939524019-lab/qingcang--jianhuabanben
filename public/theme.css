@@ -944,3 +944,9 @@ body.sp-cell-dragging .sp-page .sp-table tbody td { cursor: cell; }
 @media (max-height: 820px) { .sp-page .master-table-wrap { max-height: calc(100vh - 340px); } }
 .sp-page .sp-table button.link-btn.code-text { color: var(--sp-brand); }
 .sp-page .sp-table button.link-btn.code-text:hover { text-decoration: underline; }
+
+/* 资料/往来表：合计行 */
+.sp-page .sp-table.metric-table tfoot td {
+  font-weight: 600; background: var(--sp-surface-2); border-top: 1px solid var(--sp-line);
+}
+.sp-page .sp-table.metric-table tfoot td.sp-fix-1 { background: var(--sp-surface-2); }

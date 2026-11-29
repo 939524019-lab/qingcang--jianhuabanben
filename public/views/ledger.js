@@ -87,66 +87,85 @@ export function renderLedger() {
   const sPaid = sum(suppliers, (r) => r.ledger.paid);
   const sUnpaid = sum(suppliers, (r) => r.ledger.unpaid);
 
-  return `<div class="section-stack">
-    <section class="card"><div class="kpi-strip">
-      <div class="kpi-cell"><div class="kpi-label">客户数</div><div class="kpi-value">${customers.length}</div><div class="kpi-sub">合作中 ${customers.filter((c) => c.active !== false).length} 家</div></div>
-      <div class="kpi-cell"><div class="kpi-label">客户销售合计</div><div class="kpi-value">${money(cSales)}</div><div class="kpi-sub">含退货净额</div></div>
-      <div class="kpi-cell"><div class="kpi-label">客户已收合计</div><div class="kpi-value green">${money(cPaid)}</div><div class="kpi-sub">收款流水合计</div></div>
-      <div class="kpi-cell"><div class="kpi-label">客户未收合计</div><div class="kpi-value ${cUnpaid ? 'red' : ''}">${money(cUnpaid)}</div><div class="kpi-sub">客户余额合计 ${money(cBalance)}</div></div>
-    </div></section>
+  return `<div class="section-stack sp-page">
+    <div class="sp-head">
+      <div class="sp-head-text"><h2>往来</h2><p>所有客户应收与供应商应付总览</p></div>
+      <div class="sp-head-actions">
+        <button class="btn" data-nav="#/customers" type="button">${icon('users')} 客户管理</button>
+        <button class="btn" data-nav="#/suppliers" type="button">${icon('truck')} 供应商管理</button>
+      </div>
+    </div>
 
-    <section class="card"><div class="kpi-strip">
-      <div class="kpi-cell"><div class="kpi-label">供应商数</div><div class="kpi-value">${suppliers.length}</div><div class="kpi-sub">合作中 ${suppliers.filter((s) => s.active !== false).length} 家</div></div>
-      <div class="kpi-cell"><div class="kpi-label">供应商采购合计</div><div class="kpi-value">${money(sAmount)}</div><div class="kpi-sub">有效采购单（未取消）</div></div>
-      <div class="kpi-cell"><div class="kpi-label">供应商已付合计</div><div class="kpi-value green">${money(sPaid)}</div><div class="kpi-sub">付款流水合计</div></div>
-      <div class="kpi-cell"><div class="kpi-label">供应商未付合计</div><div class="kpi-value ${sUnpaid ? 'red' : ''}">${money(sUnpaid)}</div><div class="kpi-sub">应付欠款</div></div>
-    </div></section>
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">客户数</span><span class="sp-money-v">${customers.length} <em>家</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">销售合计</span><span class="sp-money-v">${money(cSales)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">已收合计</span><span class="sp-money-v">${money(cPaid)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">未收合计</span><span class="sp-money-v ${cUnpaid ? 'is-due' : 'is-zero'}">${money(cUnpaid)}</span></div>
+      <div class="sp-money-note">客户余额合计 ${money(cBalance)} · 合作中 ${customers.filter((c) => c.active !== false).length} 家</div>
+    </div>
 
-    <section class="card">
-      <div class="toolbar"><div class="toolbar-left"><h3 class="card-title">客户往来</h3><span class="card-sub">所有客户的销售、已收、未收；点击客户看消费记录</span></div>
-        <div class="toolbar-right"><button class="btn" data-nav="#/customers" type="button">${icon('users')} 客户管理</button></div></div>
-      ${filterBarHTML('ledger-customer-table', ledgerCustomerFields())}
-      ${customers.length ? `<div class="table-wrap"><table class="data-table" id="ledger-customer-table">
-        <thead><tr><th>编码 / 客户</th><th>联系人</th><th class="num">销售单</th><th class="num">销售合计</th><th class="num">已收</th><th class="num">未收</th><th class="num">客户余额</th><th>状态</th><th class="row-actions">操作</th></tr></thead>
+    <section class="sp-card">
+      <div class="sp-card-top">
+        <span class="sp-card-meta">客户往来</span>
+        <span class="sp-card-meta sp-dim">所有客户的销售、已收、未收；点击客户看消费记录</span>
+      </div>
+      <div class="sp-filter">${filterBarHTML('ledger-customer-table', ledgerCustomerFields(), { searchPlaceholder: '客户名称 / 编码 / 联系人 / 电话' })}</div>
+      ${customers.length ? `<div class="table-wrap master-table-wrap"><table class="data-table metric-table table-dense sp-table" id="ledger-customer-table">
+        <colgroup><col style="width:240px"><col><col style="width:80px"><col style="width:110px"><col style="width:110px"><col style="width:110px"><col style="width:110px"><col style="width:90px"><col style="width:88px"></colgroup>
+        <thead><tr><th class="sp-fix-1">编码 / 客户</th><th>联系人</th><th class="num">销售单</th><th class="num">销售合计</th><th class="num">已收</th><th class="num">未收</th><th class="num">客户余额</th><th>状态</th><th class="col-ops sp-fix-end"></th></tr></thead>
         <tbody>${customers.map((c) => {
     const l = c.ledger;
     const tone = l.balance > 0.005 ? 'delta-plus' : (l.balance < -0.005 ? 'delta-minus' : 'muted');
     return `<tr class="${c.active === false ? 'muted' : ''}" data-id="${esc(c.id)}" data-search="${esc(`${c.code} ${c.name} ${c.contact || ''} ${c.phone || ''}`.toLowerCase())}" data-active="${c.active === false ? 'inactive' : 'active'}" data-sales="${l.salesAmount}" data-paid="${l.receivedAmount}" data-unpaid="${l.unpaid}" data-balance="${l.balance}">
-      <td><button class="link-btn" data-action="view-customer-statement" data-id="${esc(c.id)}" type="button"><span class="cell-title">${esc(c.name)}</span></button><div class="cell-sub code-text">${esc(c.code)}</div></td>
+      <td class="sp-fix-1"><button class="link-btn" data-action="view-customer-statement" data-id="${esc(c.id)}" type="button"><span class="cell-title">${esc(c.name)}</span></button><div class="cell-sub code-text">${esc(c.code)}</div></td>
       <td>${esc(c.contact || '—')}</td>
       <td class="num">${l.salesCount}</td>
-      <td class="num money">${money(l.salesAmount)}</td>
-      <td class="num money">${money(l.receivedAmount)}</td>
-      <td class="num money ${l.unpaid ? 'delta-minus' : 'muted'}">${money(l.unpaid)}</td>
-      <td class="num money"><span class="${tone}">${money(l.balance)}</span></td>
-      <td>${c.active === false ? '<span class="badge gray">已停用</span>' : '<span class="badge green">合作中</span>'}</td>
-      <td class="row-actions"><button class="icon-btn sm" data-action="view-customer-statement" data-id="${esc(c.id)}" title="客户详情">${icon('file', 14)}</button><button class="icon-btn sm" data-action="view-customer-balance" data-id="${esc(c.id)}" title="余额明细">${icon('wallet', 14)}</button></td>
+      <td class="num sp-amount">${money(l.salesAmount)}</td>
+      <td class="num sp-paid">${money(l.receivedAmount)}</td>
+      <td class="num ${l.unpaid ? 'sp-unpaid-none' : 'sp-paid'}">${money(l.unpaid)}</td>
+      <td class="num"><span class="${tone}">${money(l.balance)}</span></td>
+      <td><span class="badge ${c.active === false ? 'gray' : 'green'} dot">${c.active === false ? '已停用' : '合作中'}</span></td>
+      <td class="col-ops sp-fix-end"><div class="sp-ops">
+        <button class="sp-op" data-action="view-customer-statement" data-id="${esc(c.id)}" type="button" title="客户详情">${icon('file')}</button>
+        <button class="sp-op" data-action="view-customer-balance" data-id="${esc(c.id)}" type="button" title="余额明细">${icon('wallet')}</button>
+      </div></td>
     </tr>`;
   }).join('')}</tbody>
-        <tfoot><tr class="total-row"><td>合计</td><td></td><td class="num">${sum(customers, (r) => r.ledger.salesCount)}</td><td class="num money">${money(cSales)}</td><td class="num money">${money(cPaid)}</td><td class="num money">${money(cUnpaid)}</td><td class="num money">${money(cBalance)}</td><td></td><td></td></tr></tfoot>
+        <tfoot><tr class="total-row"><td class="sp-fix-1">合计</td><td></td><td class="num">${sum(customers, (r) => r.ledger.salesCount)}</td><td class="num">${money(cSales)}</td><td class="num">${money(cPaid)}</td><td class="num">${money(cUnpaid)}</td><td class="num">${money(cBalance)}</td><td></td><td></td></tr></tfoot>
       </table></div>` : `<div class="table-empty">还没有客户</div>`}
     </section>
 
-    <section class="card">
-      <div class="toolbar"><div class="toolbar-left"><h3 class="card-title">供应商往来</h3><span class="card-sub">所有供应商的采购、已付、未付；点击供应商看消费记录</span></div>
-        <div class="toolbar-right"><button class="btn" data-nav="#/suppliers" type="button">${icon('truck')} 供应商管理</button></div></div>
-      ${filterBarHTML('ledger-supplier-table', ledgerSupplierFields())}
-      ${suppliers.length ? `<div class="table-wrap"><table class="data-table" id="ledger-supplier-table">
-        <thead><tr><th>编码 / 供应商</th><th>联系人</th><th class="num">采购单</th><th class="num">采购合计</th><th class="num">已付</th><th class="num">未付</th><th>状态</th><th class="row-actions">操作</th></tr></thead>
+    <div class="sp-money">
+      <div class="sp-money-cell"><span class="sp-money-k">供应商数</span><span class="sp-money-v">${suppliers.length} <em>家</em></span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">采购合计</span><span class="sp-money-v">${money(sAmount)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">已付合计</span><span class="sp-money-v">${money(sPaid)}</span></div>
+      <div class="sp-money-cell"><span class="sp-money-k">未付合计</span><span class="sp-money-v ${sUnpaid ? 'is-due' : 'is-zero'}">${money(sUnpaid)}</span></div>
+      <div class="sp-money-note">应付欠款 · 合作中 ${suppliers.filter((s) => s.active !== false).length} 家</div>
+    </div>
+
+    <section class="sp-card">
+      <div class="sp-card-top">
+        <span class="sp-card-meta">供应商往来</span>
+        <span class="sp-card-meta sp-dim">所有供应商的采购、已付、未付；点击供应商看消费记录</span>
+      </div>
+      <div class="sp-filter">${filterBarHTML('ledger-supplier-table', ledgerSupplierFields(), { searchPlaceholder: '供应商名称 / 编码 / 联系人 / 电话' })}</div>
+      ${suppliers.length ? `<div class="table-wrap master-table-wrap"><table class="data-table metric-table table-dense sp-table" id="ledger-supplier-table">
+        <colgroup><col style="width:240px"><col><col style="width:80px"><col style="width:110px"><col style="width:110px"><col style="width:110px"><col style="width:90px"><col style="width:88px"></colgroup>
+        <thead><tr><th class="sp-fix-1">编码 / 供应商</th><th>联系人</th><th class="num">采购单</th><th class="num">采购合计</th><th class="num">已付</th><th class="num">未付</th><th>状态</th><th class="col-ops sp-fix-end"></th></tr></thead>
         <tbody>${suppliers.map((s) => {
     const l = s.ledger;
     return `<tr class="${s.active === false ? 'muted' : ''}" data-id="${esc(s.id)}" data-search="${esc(`${s.code} ${s.name} ${s.contact || ''} ${s.phone || ''}`.toLowerCase())}" data-active="${s.active === false ? 'inactive' : 'active'}" data-amount="${l.purchaseAmount}" data-paid="${l.paid}" data-unpaid="${l.unpaid}" data-count="${l.purchaseCount}">
-      <td><button class="link-btn" data-action="view-supplier-statement" data-id="${esc(s.id)}" type="button"><span class="cell-title">${esc(s.name)}</span></button><div class="cell-sub code-text">${esc(s.code)}</div></td>
+      <td class="sp-fix-1"><button class="link-btn" data-action="view-supplier-statement" data-id="${esc(s.id)}" type="button"><span class="cell-title">${esc(s.name)}</span></button><div class="cell-sub code-text">${esc(s.code)}</div></td>
       <td>${esc(s.contact || '—')}</td>
       <td class="num">${l.purchaseCount}</td>
-      <td class="num money">${money(l.purchaseAmount)}</td>
-      <td class="num money">${money(l.paid)}</td>
-      <td class="num money ${l.unpaid ? 'delta-minus' : 'muted'}">${money(l.unpaid)}</td>
-      <td>${s.active === false ? '<span class="badge gray">已停用</span>' : '<span class="badge green">合作中</span>'}</td>
-      <td class="row-actions"><button class="icon-btn sm" data-action="view-supplier-statement" data-id="${esc(s.id)}" title="客户详情">${icon('file', 14)}</button></td>
+      <td class="num sp-amount">${money(l.purchaseAmount)}</td>
+      <td class="num sp-paid">${money(l.paid)}</td>
+      <td class="num ${l.unpaid ? 'sp-unpaid-none' : 'sp-paid'}">${money(l.unpaid)}</td>
+      <td><span class="badge ${s.active === false ? 'gray' : 'green'} dot">${s.active === false ? '已停用' : '合作中'}</span></td>
+      <td class="col-ops sp-fix-end"><div class="sp-ops"><button class="sp-op" data-action="view-supplier-statement" data-id="${esc(s.id)}" type="button" title="采购记录">${icon('file')}</button></div></td>
     </tr>`;
   }).join('')}</tbody>
-        <tfoot><tr class="total-row"><td>合计</td><td></td><td class="num">${sum(suppliers, (r) => r.ledger.purchaseCount)}</td><td class="num money">${money(sAmount)}</td><td class="num money">${money(sPaid)}</td><td class="num money">${money(sUnpaid)}</td><td></td><td></td></tr></tfoot>
+        <tfoot><tr class="total-row"><td class="sp-fix-1">合计</td><td></td><td class="num">${sum(suppliers, (r) => r.ledger.purchaseCount)}</td><td class="num">${money(sAmount)}</td><td class="num">${money(sPaid)}</td><td class="num">${money(sUnpaid)}</td><td></td><td></td></tr></tfoot>
       </table></div>` : `<div class="table-empty">还没有供应商</div>`}
     </section>
   </div>`;
