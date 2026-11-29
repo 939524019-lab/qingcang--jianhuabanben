@@ -772,6 +772,7 @@ body.sp-cell-dragging .sp-page #sale-table tbody td { cursor: cell; }
 }
 .sp-page .doc-kv-k { flex: none; min-width: 62px; color: var(--sp-muted); }
 .sp-page .doc-kv-v {
+  flex: 1 1 auto;
   color: var(--sp-ink);
   font-weight: 500;
   overflow: hidden;
@@ -843,3 +844,7 @@ body.sp-cell-dragging .sp-page #sale-table tbody td { cursor: cell; }
   box-shadow: 0 0 0 2px rgba(35, 145, 103, .12);
 }
 .sp-page .doc-kv-v input[readonly] { color: var(--sp-muted); }
+/* 详情概览里的可编辑网格：整体像一张表单 */
+.sp-page .doc-meta-form { margin: 0; }
+.sp-page .doc-kv-v input.mono { font-variant-numeric: tabular-nums; }
+.sp-page .doc-kv-v input[type="number"] { text-align: right; }

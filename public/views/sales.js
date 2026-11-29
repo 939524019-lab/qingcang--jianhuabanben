@@ -2079,15 +2079,15 @@ function saleDetailParts(sale) {
       <button data-detail-tab="shipping" type="button">发货</button>
       <button data-detail-tab="payment" type="button">收款</button>
       <button data-detail-tab="return" type="button">退货</button>
-      <button data-detail-tab="edit" type="button">编辑</button>
       <button data-detail-tab="log" type="button">日志</button>
     </div>
+    <form id="sale-meta-form" data-form="sale-meta" data-id="${esc(id)}" class="doc-meta-form">
     <div class="doc-grid-title">单据信息</div>
     ${docKVHTML([
       { label: '单据编号', value: `<strong class="mono">${esc(sale.no)}</strong>` },
       { label: '下单时间', value: esc(dateTime(sale.createdAt) || sale.date) },
-      { label: '业务日期', value: esc(sale.date) },
-      { label: '客户单号', value: sale.customerOrderNo ? `<span class="mono">${esc(sale.customerOrderNo)}</span>` : '—' },
+      { label: '下单日期', value: `<input name="date" type="date" value="${esc(sale.date)}" />` },
+      { label: '客户单号', value: `<input name="customerOrderNo" value="${esc(sale.customerOrderNo || '')}" maxlength="60" placeholder="客户自己的单号" />` },
       { label: '供应商', value: esc(supplierLabelOf(sale) || '—') },
       { label: '制单人', value: esc(sale.createdByName || '—') },
       { label: '订单组', value: sale.orderGroupNo ? `<span class="mono">${esc(sale.orderGroupNo)}</span>` : '—' },
@@ -2103,28 +2103,40 @@ function saleDetailParts(sale) {
     <div class="doc-grid-title">客户与收货</div>
     ${docKVHTML([
       { label: '客户名称', value: esc(sale.customerName || '—'), span: 2 },
-      { label: '联系人', value: esc(sale.contact || '—') },
-      { label: '手机', value: sale.phone ? `<span class="mono">${esc(sale.phone)}</span><button class="link-btn" data-action="copy-value" data-value="${esc(sale.phone)}" type="button">复制</button>` : '—' },
-      { label: '收货地址', value: esc(sale.address || '—'), span: 3 },
-      { label: '物流公司', value: esc(sale.shippingCompany || '—') },
-      { label: '物流单号', value: sale.trackingNo ? `<span class="mono">${esc(sale.trackingNo)}</span><button class="link-btn" data-action="copy-tracking" data-no="${esc(sale.trackingNo)}" type="button">复制</button>` : '—', span: 2 },
+      { label: '联系人', value: `<input name="contact" value="${esc(sale.contact || '')}" maxlength="60" />` },
+      { label: '手机', value: `<input name="phone" class="mono" value="${esc(sale.phone || '')}" maxlength="40" />` },
+      { label: '收货地址', value: `<input name="address" value="${esc(sale.address || '')}" maxlength="200" />`, span: 3 },
+      { label: '物流公司', value: `<input name="shippingCompany" value="${esc(sale.shippingCompany || '')}" maxlength="60" />` },
+      { label: '物流单号', value: `<input name="trackingNo" class="mono" value="${esc(sale.trackingNo || '')}" maxlength="80" />`, span: 2 },
       { label: '直发物流', value: (sale.supplierShipments || []).length ? sale.supplierShipments.map((x) => `${esc(x.company || '')} ${esc(x.trackingNo || '')}`).join('；') : '—', span: 2 },
     ])}
     <div class="doc-grid-title">金额与收款</div>
     ${docKVHTML([
       { label: '货品金额', value: money(sale.goodsAmount) },
-      { label: '客户运费', value: money(sale.freight) },
+      { label: '客户运费', value: `<input name="freight" type="number" min="0" step="0.01" value="${Number(sale.freight || 0).toFixed(2)}" />` },
+      { label: '实际运费', value: `<input name="freightCost" type="number" min="0" step="0.01" value="${Number(sale.freightCost || 0).toFixed(2)}" />` },
       { label: '订单金额', value: `<strong>${money(sale.totalAmount)}</strong>` },
       { label: '已收', value: money(sale.received) },
       { label: '待收', value: `<strong class="${pay.unpaid ? 'delta-minus' : ''}">${money(pay.unpaid)}</strong>` },
       { label: '退款', value: money(refundsOfSale(id).reduce((sum, x) => sum + Number(x.amount || 0), 0)) },
       { label: '毛利', value: `<strong>${money(sale.profit)}</strong>` },
       { label: '实际成本', value: money(sale.actualCost) },
+      { label: '定金金额', value: `<input name="depositAmount" type="number" min="0" step="0.01" value="${Number(sale.depositAmount || 0).toFixed(2)}" />` },
+      { label: '尾款到期', value: `<input name="balanceDueDate" type="date" value="${esc(sale.balanceDueDate || '')}" />` },
+      { label: '备注', value: `<input name="note" value="${esc(sale.note || '')}" maxlength="500" placeholder="例如：企业logo、定制卡片" />` },
     ])}
     ${locks.length ? `<div class="linked-box"><div class="linked-head"><strong>锁价记录</strong><span class="badge green">${locks.length} 行已锁价</span></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>商品</th><th class="num">锁价成本</th><th>锁价日期</th><th>依据</th><th>锁价人</th></tr></thead><tbody>
       ${locks.map((l) => { const line = sale.lines.find((x) => x.id === l.orderItemId); return `<tr><td>${esc(line?.name || '—')}</td><td class="num money">${money(l.lockCostPrice)}</td><td class="muted">${esc(l.lockTime)}</td><td class="muted">${esc(l.priceSource)}${l.attachment ? ` · ${esc(l.attachment)}` : ''}</td><td class="muted">${esc(l.lockedByName || '—')}</td></tr>`; }).join('')}
       </tbody></table></div></div>` : ''}
+        <div class="doc-grid-title">商品单价</div>
+<div class="linked-box" style="margin-top:10px"><div class="linked-head"><strong>商品单价（可直接改）</strong></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>商品</th><th class="num">数量</th><th class="num">单价</th></tr></thead><tbody>
+            ${(sale.lines || []).map((l) => `<tr><td>${esc(l.name)}<div class="cell-sub">${esc(l.code || '')}</div></td><td class="num">${qty(l.qty)}</td><td class="num"><input class="sale-meta-price" data-line-id="${esc(l.id)}" data-price="${Number(l.price).toFixed(2)}" type="number" min="0" step="0.01" value="${Number(l.price).toFixed(2)}" style="width:110px" /></td></tr>`).join('')}
+          </tbody></table></div>
+        </div>
+    <div class="form-error" hidden></div>
+    </form>
     <div class="linked-box" id="sale-detail-packages"><div class="linked-head"><strong>包裹与剩余</strong><span class="badge ${remainingQty ? 'amber' : 'green'}">剩余可拆 ${qty(remainingQty)} · 包裹 ${packages.length}</span></div>
       <div class="btn-row" style="padding:6px 0">
         ${store.user?.role === 'readonly' ? '' : `<button class="btn sm" data-action="open-address-import" data-sale-id="${esc(sale.id)}" type="button">${icon('upload', 14)} 导入地址</button>`}
@@ -2215,36 +2227,7 @@ function saleDetailParts(sale) {
       })()}
       ${sale.status === 'returned' && linkedPurchases.some((p) => p.status !== 'cancelled') ? `<div class="banner info" style="margin-top:8px">${icon('help')}<div>订单已退货，但关联采购单仍在进行。如果货物要退回供应商，请点开采购单取消；采购单取消后，它的运费和成本不会再计入报表。</div></div>` : ''}
     </div>
-    <div id="sale-detail-edit">
-      <form id="sale-meta-form" data-form="sale-meta" data-id="${esc(id)}">
-        <div class="report-note" style="margin-bottom:10px">这里改的是客户信息、运费、物流、备注和客户单号。金额联动字段（客户、供应商、已收款、毛利）不直接改；单价用「更正价」，收款用「记收款」。</div>
-        <div class="form-grid cols-2">
-          <div class="field"><label>客户单号</label><input name="customerOrderNo" value="${esc(sale.customerOrderNo || '')}" maxlength="60" /></div>
-          <div class="field"><label>下单日期</label><input name="date" type="date" value="${esc(sale.date)}" /></div>
-          <div class="field"><label>联系人</label><input name="contact" value="${esc(sale.contact || '')}" maxlength="60" /></div>
-          <div class="field"><label>联系电话</label><input name="phone" value="${esc(sale.phone || '')}" maxlength="40" /></div>
-          <div class="field span-2"><label>收货地址</label><input name="address" value="${esc(sale.address || '')}" maxlength="200" /></div>
-          <div class="field"><label>客户运费</label><input name="freight" type="number" min="0" step="0.01" value="${Number(sale.freight || 0).toFixed(2)}" /></div>
-          <div class="field"><label>实际采购运费</label><input name="freightCost" type="number" min="0" step="0.01" value="${Number(sale.freightCost || 0).toFixed(2)}" /></div>
-          <div class="field"><label>定金金额（选填）</label><input name="depositAmount" type="number" min="0" step="0.01" value="${Number(sale.depositAmount || 0).toFixed(2)}" /></div>
-          <div class="field"><label>尾款到期日（选填）</label><input name="balanceDueDate" type="date" value="${esc(sale.balanceDueDate || '')}" /></div>
-          <div class="field"><label>物流公司</label><input name="shippingCompany" value="${esc(sale.shippingCompany || '')}" maxlength="60" /></div>
-          <div class="field"><label>物流单号</label><input name="trackingNo" value="${esc(sale.trackingNo || '')}" maxlength="80" /></div>
-          <div class="field span-2"><label>备注</label><textarea name="note" rows="2" maxlength="500">${esc(sale.note || '')}</textarea></div>
-        </div>
-        <div class="linked-box" style="margin-top:10px"><div class="linked-head"><strong>商品单价（可直接改）</strong></div>
-          <div class="table-wrap"><table class="data-table"><thead><tr><th>商品</th><th class="num">数量</th><th class="num">单价</th></tr></thead><tbody>
-            ${(sale.lines || []).map((l) => `<tr><td>${esc(l.name)}<div class="cell-sub">${esc(l.code || '')}</div></td><td class="num">${qty(l.qty)}</td><td class="num"><input class="sale-meta-price" data-line-id="${esc(l.id)}" data-price="${Number(l.price).toFixed(2)}" type="number" min="0" step="0.01" value="${Number(l.price).toFixed(2)}" style="width:110px" /></td></tr>`).join('')}
-          </tbody></table></div>
-        </div>
-        <div class="form-error" hidden></div>
-        <div class="btn-row" style="margin-top:10px">
-          <button class="btn primary" type="submit">保存信息</button>
-          <button class="btn" data-action="sale-price" data-id="${esc(id)}" type="button">更正单价</button>
-          <span class="hint">客户：${esc(sale.customerName || '')} · 供应商：${esc(supplierLabelOf(sale) || '—')} · 已收：${money(sale.received)}</span>
-        </div>
-      </form>
-    </div>
+    
     <div id="sale-timeline" class="linked-box" data-detail-group="log"><div class="linked-head"><strong>订单时间线</strong></div><div class="report-note">正在加载…</div></div>
     <div class="audit-mini">最近更新：${esc(sale.updatedByName || sale.createdByName || '')} · ${esc(dateTime(sale.updatedAt))}</div>`,
     footer: `<button class="btn" data-action="close-modal" type="button">关闭</button>
@@ -2283,8 +2266,9 @@ export function renderSaleDetail(route) {
     return `<div class="section-stack sp-page"><div class="card"><div class="card-body">正在加载销售单…</div></div></div>`;
   }
   const parts = saleDetailParts(sale);
-  // 页脚第一颗「关闭」在整页里换成「返回列表」
-  const footer = parts.footer.replace('<button class="btn" data-action="close-modal" type="button">关闭</button>', '<button class="btn ghost" data-nav="#/sales" type="button">返回列表</button>');
+  // 页脚：左边是「保存信息」（提交概览里那份可编辑表单），第一颗「关闭」换成「返回列表」
+  const saveBtn = '<button class="btn primary" type="submit" form="sale-meta-form">保存信息</button>';
+  const footer = saveBtn + ' ' + parts.footer.replace('<button class="btn" data-action="close-modal" type="button">关闭</button>', '<button class="btn ghost" data-nav="#/sales" type="button">返回列表</button>');
   setTimeout(() => bindSaleDetailTabs(), 0);
   // 统一单据页模板：页头 + 信息条 + 页签 + 正文 + 底部操作条
   return docPageHTML({
@@ -2292,7 +2276,6 @@ export function renderSaleDetail(route) {
     badge: statusBadge('sale', sale.status),
     subtitle: `${esc(sale.customerName || '—')} · ${esc(sale.date)} · 制单 ${esc(sale.createdByName || '—')}`,
     backHref: '#/sales',
-    headActions: `<button class="btn" data-detail-tab="edit" type="button">${icon('edit')} 修改信息</button>`,
     body: parts.body,
     footer,
     className: 'sp-detail',
