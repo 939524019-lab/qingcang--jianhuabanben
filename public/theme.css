@@ -950,3 +950,12 @@ body.sp-cell-dragging .sp-page .sp-table tbody td { cursor: cell; }
   font-weight: 600; background: var(--sp-surface-2); border-top: 1px solid var(--sp-line);
 }
 .sp-page .sp-table.metric-table tfoot td.sp-fix-1 { background: var(--sp-surface-2); }
+
+/* 工作台：数字条里的待办按钮 */
+.sp-page button.sp-money-cell.sp-task {
+  border: 0; border-right: 1px solid var(--sp-line-2); background: transparent;
+  cursor: pointer; font: inherit; color: inherit; text-align: left;
+}
+.sp-page button.sp-money-cell.sp-task:last-of-type { border-right: 0; }
+.sp-page button.sp-money-cell.sp-task:hover { background: var(--sp-hover); }
+.sp-page .sp-card-top > .badge:last-child, .sp-page .sp-card-top > .link-btn:last-child { margin-left: auto; }
